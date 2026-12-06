@@ -6,7 +6,6 @@
     <defName>Receiver</defName>
     <label>receiver</label>
     <group>Top</group>
-    <order>0</order>
     <fallbackTexturePath>CustomizeWeapon/Modules/Receiver/ReceiverModule</fallbackTexturePath>
   </CWF.PartDef>
 
@@ -35,7 +34,6 @@
     <defName>Stock</defName>
     <label>stock</label>
     <group>Left</group>
-    <order>0</order>
     <fallbackTexturePath>CustomizeWeapon/Modules/Stock/StockModule</fallbackTexturePath>
   </CWF.PartDef>
   <!-- #endregion -->
@@ -46,7 +44,6 @@
     <defName>Muzzle</defName>
     <label>muzzle</label>
     <group>Right</group>
-    <order>0</order>
     <fallbackTexturePath>CustomizeWeapon/Modules/Muzzle/MuzzleModule</fallbackTexturePath>
   </CWF.PartDef>
 
@@ -66,7 +63,6 @@
     <defName>Grip</defName>
     <label>grip</label>
     <group>Bottom</group>
-    <order>0</order>
     <fallbackTexturePath>CustomizeWeapon/Modules/Grip/GripModule</fallbackTexturePath>
   </CWF.PartDef>
 

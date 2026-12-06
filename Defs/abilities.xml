@@ -82,7 +82,6 @@
     <description>Launch a shell that creates an explosion on impact, igniting everything nearby. Can be reloaded using chemfuel.</description>
     <iconPath>CustomizeWeapon/Gizmos/LaunchIncendiaryShell</iconPath>
     <aiCanUse>true</aiCanUse>
-    <ai_IsIncendiary>true</ai_IsIncendiary>
     <verbProperties>
       <verbClass>Verb_CastAbility</verbClass>
       <range>23.9</range>

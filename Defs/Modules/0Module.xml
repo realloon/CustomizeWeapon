@@ -4,7 +4,6 @@
     <thingClass>ThingWithComps</thingClass>
     <category>Item</category>
     <resourceReadoutPriority>Middle</resourceReadoutPriority>
-    <useHitPoints>true</useHitPoints>
     <selectable>true</selectable>
     <graphicData>
       <graphicClass>Graphic_Single</graphicClass>
@@ -29,7 +28,6 @@
       </skillRequirements>
       <unfinishedThingDef>UnfinishedComponent</unfinishedThingDef>
     </recipeMaker>
-    <altitudeLayer>Item</altitudeLayer>
     <stackLimit>6</stackLimit>
     <thingCategories>
       <li>CWF_TraitModules</li>

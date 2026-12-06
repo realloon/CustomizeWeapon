@@ -35,7 +35,6 @@
               <texturePath>CustomizeWeapon/Weapons/AssaultRifle/Receiver</texturePath>
               <offset>(0, 0)</offset>
             </baseTexture>
-            <layer>0</layer>
           </li>
           <li>
             <part>Sight</part>
@@ -235,7 +234,6 @@
               <texturePath>CustomizeWeapon/Weapons/BoltActionRifle/Receiver</texturePath>
               <offset>(0, 0)</offset>
             </baseTexture>
-            <layer>0</layer>
           </li>
           <li>
             <part>Sight</part>
@@ -343,7 +341,6 @@
               <texturePath>CustomizeWeapon/Weapons/SniperRifle/Receiver</texturePath>
               <offset>(0, 0)</offset>
             </baseTexture>
-            <layer>0</layer>
           </li>
           <li>
             <part>Sight</part>
@@ -476,7 +473,6 @@
               <texturePath>CustomizeWeapon/Weapons/Revolver/Receiver</texturePath>
               <offset>(0, 0)</offset>
             </baseTexture>
-            <layer>0</layer>
           </li>
           <li>
             <part>Barrel</part>
@@ -639,7 +635,6 @@
               <texturePath>CustomizeWeapon/Weapons/ChainShotgun/Receiver</texturePath>
               <offset>(0, 0)</offset>
             </baseTexture>
-            <layer>0</layer>
           </li>
           <li>
             <part>Sight</part>
@@ -825,7 +820,6 @@
               <texturePath>CustomizeWeapon/Weapons/HeavySMG/Receiver</texturePath>
               <offset>(0, 0)</offset>
             </baseTexture>
-            <layer>0</layer>
           </li>
           <li>
             <part>Sight</part>
@@ -1021,7 +1015,6 @@
               <texturePath>CustomizeWeapon/Weapons/LMG/Receiver</texturePath>
               <offset>(0, 0)</offset>
             </baseTexture>
-            <layer>0</layer>
           </li>
           <li>
             <part>Barrel</part>
@@ -1227,7 +1220,6 @@
               <texturePath>CustomizeWeapon/Weapons/Minigun/Receiver</texturePath>
               <offset>(0, 0)</offset>
             </baseTexture>
-            <layer>0</layer>
           </li>
           <li>
             <part>Barrel</part>
@@ -1346,7 +1338,6 @@
               <texturePath>CustomizeWeapon/Weapons/ChargeRifle/Receiver</texturePath>
               <offset>(0, 0)</offset>
             </baseTexture>
-            <layer>0</layer>
           </li>
           <li>
             <part>Barrel</part>
@@ -1481,7 +1472,6 @@
               <texturePath>CustomizeWeapon/Weapons/HellcatRifle/Receiver</texturePath>
               <offset>(0, 0)</offset>
             </baseTexture>
-            <layer>0</layer>
           </li>
           <li>
             <part>Sight</part>
