@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using CWF.Extensions;
 
 namespace CWF;
@@ -8,19 +9,20 @@ public class CompDynamicGraphic : ThingComp {
     private const float BakeCameraHeight = 10f;
     private const byte DyeMinChannel = 200;
     private const int OutlineWidth = 8;
-    private const float MapBakeScale = 0.5f; // map item and gizmo
+    private const float MaxMapBakeBaseSize = 256f; // cap map item and gizmo base resolution
 
     private static Camera? _bakeCamera;
     private static IReadOnlyList<Quad> _quads = [];
     private static readonly Dictionary<(Texture2D, Color), Material> Materials = [];
     private static readonly Dictionary<Texture2D, Texture2D?> DyeMasks = [];
     private static readonly Dictionary<Texture2D, Texture2D?> ModuleOutlines = [];
+    private static readonly Dictionary<BakedCompositeKey, BakedCompositeEntry> BakedCompositeCache = [];
+    private static Game? _cachedGame;
+    private static RenderTexture? _bakeTarget;
 
-    private Graphic? _cachedGraphic;
-    private Texture2D? _cachedBakedTexture;
+    private BakedCompositeEntry? _cachedEntry;
     private bool _isDirty = true;
     private bool _useDynamicTextures = true;
-    private static RenderTexture? _bakeTarget;
     private CompDynamicTraits? _compDynamicTraits;
 
     private readonly record struct Quad(Texture2D Texture, Color Tint, int X, int Y, int Width, int Height);
@@ -33,12 +35,87 @@ public class CompDynamicGraphic : ThingComp {
         internal float BottomUpShiftY(int fallbackHeight) => Height - fallbackHeight - ShiftY;
     }
 
+    private readonly struct BakedCompositeKey : IEquatable<BakedCompositeKey> {
+        private readonly ThingDef _weaponDef;
+        private readonly float _bakeScale;
+        private readonly TextureLayer[] _layers;
+        private readonly int _hashCode;
+
+        internal BakedCompositeKey(ThingDef weaponDef, float bakeScale, TextureLayer[] layers) {
+            _weaponDef = weaponDef;
+            _bakeScale = bakeScale;
+            _layers = layers;
+
+            var hash = new HashCode();
+            hash.Add(weaponDef);
+            hash.Add(bakeScale);
+            foreach (var layer in layers) {
+                hash.Add(layer);
+            }
+
+            _hashCode = hash.ToHashCode();
+        }
+
+        public bool Equals(BakedCompositeKey other) =>
+            _hashCode == other._hashCode &&
+            ReferenceEquals(_weaponDef, other._weaponDef) &&
+            _bakeScale.Equals(other._bakeScale) &&
+            _layers.AsSpan().SequenceEqual(other._layers);
+
+        public override bool Equals(object? obj) => obj is BakedCompositeKey other && Equals(other);
+
+        public override int GetHashCode() => _hashCode;
+    }
+
+    private sealed class BakedCompositeEntry(
+        BakedCompositeKey key,
+        Texture2D texture,
+        GraphicBakedSingle baseGraphic,
+        Graphic graphic) {
+        internal BakedCompositeKey Key { get; } = key;
+        internal Texture2D Texture { get; } = texture;
+        internal Graphic Graphic { get; } = graphic;
+        internal int RefCount { get; set; } = 1;
+
+        internal void Dispose() {
+            baseGraphic.ReleaseMaterial();
+            UnityEngine.Object.Destroy(Texture);
+        }
+    }
+
+    private sealed class GraphicBakedSingle : Graphic_Single {
+        internal GraphicBakedSingle(Texture2D texture, Vector2 drawSize, GraphicData graphicData) {
+            data = graphicData;
+            color = Color.white;
+            colorTwo = Color.white;
+            this.drawSize = drawSize;
+            mat = new Material(ShaderDatabase.Cutout) {
+                name = $"{ShaderDatabase.Cutout.name}_{texture.name}",
+                mainTexture = texture,
+                color = Color.white
+            };
+        }
+
+        public override void TryInsertIntoAtlas(TextureAtlasGroup groupKey) { }
+
+        internal void ReleaseMaterial() {
+            if (mat == null) return;
+
+            UnityEngine.Object.Destroy(mat);
+            mat = null;
+        }
+    }
+
     public bool UseDynamicTextures {
         get => _useDynamicTextures;
         set {
             if (_useDynamicTextures == value) return;
 
             _useDynamicTextures = value;
+            if (!value) {
+                ReleaseCachedEntry();
+            }
+
             Notify_ThingGraphicDirty(parent);
         }
     }
@@ -67,14 +144,16 @@ public class CompDynamicGraphic : ThingComp {
             return parent.Graphic;
         }
 
-        if (!_isDirty && _cachedGraphic != null) {
-            return _cachedGraphic;
+        EnsureCacheForCurrentGame();
+
+        if (!_isDirty && _cachedEntry is { RefCount: > 0 }) {
+            return _cachedEntry.Graphic;
         }
 
-        _cachedGraphic = GenerateGraphic();
+        _cachedEntry = ResolveCachedEntry();
         _isDirty = false;
 
-        return _cachedGraphic;
+        return _cachedEntry.Graphic;
     }
 
     public Texture? GetUiIconTexture() {
@@ -83,7 +162,7 @@ public class CompDynamicGraphic : ThingComp {
         }
 
         GetDynamicGraphic();
-        return _cachedBakedTexture;
+        return _cachedEntry?.Texture;
     }
 
     public void Notify_GraphicDirty() {
@@ -111,7 +190,7 @@ public class CompDynamicGraphic : ThingComp {
 
     public override void PostDestroy(DestroyMode mode, Map previousMap) {
         base.PostDestroy(mode, previousMap);
-        ReleaseCachedTexture();
+        ReleaseCachedEntry();
     }
 
     public override bool DontDrawParent() => UsesDynamicComposite;
@@ -155,7 +234,7 @@ public class CompDynamicGraphic : ThingComp {
 
     #region Helper
 
-    private Graphic GenerateGraphic() {
+    private BakedCompositeEntry ResolveCachedEntry() {
         var originalGraphicData = parent.def.graphicData!;
 
         var sizeReference = ContentFinder<Texture2D>.Get(originalGraphicData.texPath, false);
@@ -164,14 +243,41 @@ public class CompDynamicGraphic : ThingComp {
         var layersToDraw = CollectLayers();
         layersToDraw.Sort((left, right) => left.SortOrder.CompareTo(right.SortOrder));
 
+        var maxBaseDimension = Mathf.Max(fallbackWidth, fallbackHeight);
+        var bakeScale = UseFullResolutionBake || maxBaseDimension <= MaxMapBakeBaseSize
+            ? 1f
+            : MaxMapBakeBaseSize / maxBaseDimension;
+        var key = new BakedCompositeKey(parent.def, bakeScale, [.. layersToDraw]);
+
+        if (_cachedEntry is { RefCount: > 0 } existing && existing.Key.Equals(key)) {
+            return existing;
+        }
+
+        BakedCompositeEntry nextEntry;
+        if (BakedCompositeCache.TryGetValue(key, out var cached)) {
+            cached.RefCount++;
+            nextEntry = cached;
+        } else {
+            nextEntry = BakeEntry(key, originalGraphicData, fallbackWidth, fallbackHeight, layersToDraw, bakeScale);
+            BakedCompositeCache[key] = nextEntry;
+        }
+
+        if (_cachedEntry != null) {
+            ReleaseEntry(_cachedEntry);
+        }
+
+        return nextEntry;
+    }
+
+    private BakedCompositeEntry BakeEntry(BakedCompositeKey key, GraphicData originalGraphicData, int fallbackWidth,
+        int fallbackHeight, List<TextureLayer> layersToDraw, float bakeScale) {
         var canvas = MeasureCanvas(layersToDraw, fallbackWidth, fallbackHeight);
-        var bakeScale = UseFullResolutionBake ? 1f : MapBakeScale;
         var bakedWidth = Mathf.Max(1, Mathf.RoundToInt(canvas.Width * bakeScale));
         var bakedHeight = Mathf.Max(1, Mathf.RoundToInt(canvas.Height * bakeScale));
         var bakeTarget = EnsureBakeTarget(bakedWidth, bakedHeight);
         Bake(layersToDraw, canvas, fallbackHeight, bakeTarget, bakeScale);
 
-        var finalBakedTexture = EnsureBakedTexture(bakedWidth, bakedHeight);
+        var finalBakedTexture = CreateBakedTexture(bakedWidth, bakedHeight, $"{parent.def.defName}_baked");
         ReadBackInto(bakeTarget, finalBakedTexture);
         ApplyCompositeOutline(finalBakedTexture, bakeScale);
 
@@ -191,20 +297,12 @@ public class CompDynamicGraphic : ThingComp {
             originalCenterDeltaY / fallbackHeight * originalGraphicData.drawSize.y
         );
         var adjustedGraphicData = CreateAdjustedGraphicData(originalGraphicData, drawOffsetCompensation);
-        var graphicSingle = new Graphic_Single();
-        var request = new GraphicRequest(
-            typeof(Graphic_Single), finalBakedTexture, ShaderDatabase.Cutout,
-            adjustedDrawSize, Color.white, Color.white,
-            adjustedGraphicData, 0, null, null
-        );
-
-        graphicSingle.Init(request);
-
-        _cachedGraphic = adjustedGraphicData.onGroundRandomRotateAngle > 0.01f
+        var graphicSingle = new GraphicBakedSingle(finalBakedTexture, adjustedDrawSize, adjustedGraphicData);
+        Graphic graphic = adjustedGraphicData.onGroundRandomRotateAngle > 0.01f
             ? new Graphic_RandomRotated(graphicSingle, adjustedGraphicData.onGroundRandomRotateAngle)
             : graphicSingle;
 
-        return _cachedGraphic;
+        return new BakedCompositeEntry(key, finalBakedTexture, graphicSingle, graphic);
     }
 
     private List<TextureLayer> CollectLayers() {
@@ -315,27 +413,52 @@ public class CompDynamicGraphic : ThingComp {
         _bakeTarget = null;
     }
 
-    private Texture2D EnsureBakedTexture(int width, int height) {
-        if (_cachedBakedTexture != null && _cachedBakedTexture.width == width && _cachedBakedTexture.height == height) {
-            return _cachedBakedTexture;
-        }
-
-        ReleaseCachedTexture();
-
-        // mipmapped like the game's own textures
-        _cachedBakedTexture = new Texture2D(width, height, TextureFormat.RGBA32, true) {
+    private static Texture2D CreateBakedTexture(int width, int height, string name) =>
+        // mipmapped like the game's own textures; skip initial empty GPU upload
+        new(width, height, GraphicsFormat.R8G8B8A8_SRGB,
+            TextureCreationFlags.MipChain | TextureCreationFlags.DontUploadUponCreate) {
+            name = name,
             filterMode = FilterMode.Trilinear,
             anisoLevel = 2,
             wrapMode = TextureWrapMode.Clamp
         };
-        return _cachedBakedTexture;
+
+    private static void EnsureCacheForCurrentGame() {
+        var currentGame = Current.Game;
+        if (ReferenceEquals(_cachedGame, currentGame)) return;
+
+        ClearBakedCompositeCache();
+        _cachedGame = currentGame;
     }
 
-    private void ReleaseCachedTexture() {
-        if (_cachedBakedTexture == null) return;
+    private static void ClearBakedCompositeCache() {
+        foreach (var entry in BakedCompositeCache.Values) {
+            entry.RefCount = 0;
+            entry.Dispose();
+        }
 
-        UnityEngine.Object.Destroy(_cachedBakedTexture);
-        _cachedBakedTexture = null;
+        BakedCompositeCache.Clear();
+    }
+
+    private void ReleaseCachedEntry() {
+        if (_cachedEntry == null) return;
+
+        ReleaseEntry(_cachedEntry);
+        _cachedEntry = null;
+        _isDirty = true;
+    }
+
+    private static void ReleaseEntry(BakedCompositeEntry entry) {
+        if (entry.RefCount <= 0) return;
+
+        entry.RefCount--;
+        if (entry.RefCount > 0) return;
+
+        if (BakedCompositeCache.TryGetValue(entry.Key, out var current) && ReferenceEquals(current, entry)) {
+            BakedCompositeCache.Remove(entry.Key);
+        }
+
+        entry.Dispose();
     }
 
     private static void ReadBackInto(RenderTexture source, Texture2D destination) {
@@ -343,7 +466,6 @@ public class CompDynamicGraphic : ThingComp {
         RenderTexture.active = source;
 
         destination.ReadPixels(new Rect(0f, 0f, source.width, source.height), 0, 0);
-        destination.Apply(false);
 
         RenderTexture.active = previous;
     }
@@ -445,7 +567,7 @@ public class CompDynamicGraphic : ThingComp {
         }
 
         texture.SetPixels32(pixels);
-        texture.Apply(true);
+        texture.Apply(true, true);
     }
 
     private static Texture2D? BuildModuleOutline(Texture2D source) {
@@ -525,14 +647,15 @@ public class CompDynamicGraphic : ThingComp {
     }
 
     private static Texture2D CreateTexture(Texture2D source, Color32[] pixels, string suffix) {
-        var texture = new Texture2D(source.width, source.height, TextureFormat.RGBA32, true) {
+        var texture = new Texture2D(source.width, source.height, GraphicsFormat.R8G8B8A8_SRGB,
+            TextureCreationFlags.MipChain | TextureCreationFlags.DontUploadUponCreate) {
             name = source.name + suffix,
             filterMode = source.filterMode,
             wrapMode = source.wrapMode,
             anisoLevel = 2
         };
         texture.SetPixels32(pixels);
-        texture.Apply(true);
+        texture.Apply(true, true);
         return texture;
     }
 
