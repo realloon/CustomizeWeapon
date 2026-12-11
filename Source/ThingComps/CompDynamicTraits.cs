@@ -427,17 +427,8 @@ public class CompDynamicTraits : ThingComp {
         }
     }
 
-    private void SetupAbility(bool isPostLoad) {
-        var abilityProvider = parent.TryGetComp<CompAbilityProvider>();
-        if (abilityProvider == null) return;
-
-        var propsList = Traits
-            .Where(trait => trait.abilityProps != null)
-            .Select(trait => trait.abilityProps)
-            .ToList();
-
-        abilityProvider.SetOrUpdateAbilities(propsList, isPostLoad);
-    }
+    private void SetupAbility(bool isPostLoad) =>
+        parent.TryGetComp<CompAbilityProvider>()?.SyncFromTraits(_installedTraits.Values, isPostLoad);
 
     private void InvalidateParentCaches() {
         // === stats ===

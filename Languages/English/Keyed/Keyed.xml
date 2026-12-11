@@ -18,6 +18,9 @@
   <!-- #region Gizmo -->
   <CWF_WeaponPanel>Weapon panel</CWF_WeaponPanel>
   <CWF_WeaponPanelDesc>Open the weapon panel</CWF_WeaponPanelDesc>
+  <CWF_LauncherAmmoSelect>Select ammo</CWF_LauncherAmmoSelect>
+  <CWF_LauncherAmmoSwitch>Switch ammo</CWF_LauncherAmmoSwitch>
+  <CWF_LauncherAmmoOption>{ABILITY} ({AMMO} x{COUNT})</CWF_LauncherAmmoOption>
   <!-- #endregion -->
 
   <!-- #region Menu -->

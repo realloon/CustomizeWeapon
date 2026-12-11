@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <CWF_Ability_LaunchFragGrenade.label>破片榴彈</CWF_Ability_LaunchFragGrenade.label>
+  <CWF_Ability_LaunchFragGrenade.description>發射一枚破片榴彈。</CWF_Ability_LaunchFragGrenade.description>
+
+  <CWF_Ability_LaunchEMPShell.label>電磁脈衝彈</CWF_Ability_LaunchEMPShell.label>
+  <CWF_Ability_LaunchEMPShell.description>發射一枚釋放電磁脈衝的砲彈，可擊暈機械目標。</CWF_Ability_LaunchEMPShell.description>
+
+  <CWF_Ability_LaunchSmokeShell.label>煙霧彈</CWF_Ability_LaunchSmokeShell.label>
+  <CWF_Ability_LaunchSmokeShell.description>發射一枚煙霧彈，遮蔽來襲火力並阻止砲塔鎖定目標。</CWF_Ability_LaunchSmokeShell.description>
+
+  <CWF_Ability_LaunchIncendiaryShell.label>燃燒彈</CWF_Ability_LaunchIncendiaryShell.label>
+  <CWF_Ability_LaunchIncendiaryShell.description>發射一枚撞擊時爆炸並點燃周圍一切的燃燒彈。</CWF_Ability_LaunchIncendiaryShell.description>
+</LanguageData>

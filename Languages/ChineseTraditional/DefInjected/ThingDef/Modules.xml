@@ -23,10 +23,7 @@
     <CWF_Module_VerticalGrip.label>垂直握把</CWF_Module_VerticalGrip.label>
     <CWF_Module_TriangularGrip.label>三角握把</CWF_Module_TriangularGrip.label>
     <CWF_Module_LaserSight.label>雷射瞄準器</CWF_Module_LaserSight.label>
-    <CWF_Module_GrenadeLauncher.label>榴彈發射器</CWF_Module_GrenadeLauncher.label>
-    <CWF_Module_EMPLauncher.label>電磁脈衝彈發射器</CWF_Module_EMPLauncher.label>
-    <CWF_Module_SmokeLauncher.label>煙霧彈發射器</CWF_Module_SmokeLauncher.label>
-    <CWF_Module_IncendiaryLauncher.label>燃燒彈發射器</CWF_Module_IncendiaryLauncher.label>
+    <CWF_Module_UnderbarrelLauncher.label>下掛發射器</CWF_Module_UnderbarrelLauncher.label>
     <CWF_Module_HeavyRounds.label>重型彈</CWF_Module_HeavyRounds.label>
     <CWF_Module_HollowPointRounds.label>空尖彈</CWF_Module_HollowPointRounds.label>
     <CWF_Module_ToxRounds.label>塗毒彈</CWF_Module_ToxRounds.label>

@@ -39,67 +39,48 @@
     </statFactors>
   </WeaponTraitDef>
 
-  <!-- GrenadeLauncher -->
+  <!-- UnderbarrelLauncher -->
   <WeaponTraitDef ParentName="CWF_Trait">
-    <defName>CWF_Trait_GrenadeLauncher</defName>
-    <label>grenade launcher</label>
-    <description>This launcher fires a single high-explosive grenade for strong area damage. It must be reloaded after each shot.</description>
-    <abilityProps>
-      <abilityDef>CWF_Ability_LaunchFragGrenade</abilityDef>
-      <maxCharges>1</maxCharges>
-      <soundReload>Standard_Reload</soundReload>
-      <chargeNoun>grenade</chargeNoun>
-      <ammoDef>Steel</ammoDef>
-      <ammoCountPerCharge>25</ammoCountPerCharge>
-      <baseReloadTicks>60</baseReloadTicks>
-    </abilityProps>
-  </WeaponTraitDef>
-
-  <!-- EMPLauncher -->
-  <WeaponTraitDef ParentName="CWF_Trait">
-    <defName>CWF_Trait_EMPLauncher</defName>
-    <label>EMP cannon</label>
-    <description>This launcher fires EMP shells that stun mechanoids and disable electronics. It can fire twice before reloading.</description>
-    <abilityProps>
-      <abilityDef>CWF_Ability_LaunchEMPShell</abilityDef>
-      <maxCharges>2</maxCharges>
-      <soundReload>Standard_Reload</soundReload>
-      <chargeNoun>shell</chargeNoun>
-      <ammoDef>Steel</ammoDef>
-      <ammoCountPerCharge>15</ammoCountPerCharge>
-      <baseReloadTicks>60</baseReloadTicks>
-    </abilityProps>
-  </WeaponTraitDef>
-
-  <!-- SmokeLauncher -->
-  <WeaponTraitDef ParentName="CWF_Trait">
-    <defName>CWF_Trait_SmokeLauncher</defName>
-    <label>smoke launcher</label>
-    <description>This launcher fires smoke shells that create a dense cloud on impact. It can fire twice before reloading.</description>
-    <abilityProps>
-      <abilityDef>CWF_Ability_LaunchSmokeShell</abilityDef>
-      <maxCharges>2</maxCharges>
-      <soundReload>Standard_Reload</soundReload>
-      <chargeNoun>shell</chargeNoun>
-      <ammoDef>Steel</ammoDef>
-      <ammoCountPerCharge>15</ammoCountPerCharge>
-      <baseReloadTicks>60</baseReloadTicks>
-    </abilityProps>
-  </WeaponTraitDef>
-
-  <!-- IncendiaryLauncher -->
-  <WeaponTraitDef ParentName="CWF_Trait">
-    <defName>CWF_Trait_IncendiaryLauncher</defName>
-    <label>incendiary launcher</label>
-    <description>This launcher fires a single incendiary shell that spreads fire on impact. It must be reloaded after each shot.</description>
-    <abilityProps>
-      <abilityDef>CWF_Ability_LaunchIncendiaryShell</abilityDef>
-      <maxCharges>1</maxCharges>
-      <soundReload>Standard_Reload</soundReload>
-      <chargeNoun>shell</chargeNoun>
-      <ammoDef>Chemfuel</ammoDef>
-      <ammoCountPerCharge>15</ammoCountPerCharge>
-      <baseReloadTicks>60</baseReloadTicks>
-    </abilityProps>
+    <defName>CWF_Trait_UnderbarrelLauncher</defName>
+    <label>underbarrel launcher</label>
+    <description>A modular underbarrel launcher capable of firing frag grenades, EMP shells, smoke shells, or incendiary shells.</description>
+    <modExtensions>
+      <li Class="CWF.UnderbarrelLauncherExtension">
+        <ammoOptions>
+          <li>
+            <abilityDef>CWF_Ability_LaunchFragGrenade</abilityDef>
+            <maxCharges>1</maxCharges>
+            <soundReload>Standard_Reload</soundReload>
+            <chargeNoun>grenade</chargeNoun>
+            <ammoDef>Steel</ammoDef>
+            <ammoCountPerCharge>25</ammoCountPerCharge>
+          </li>
+          <li>
+            <abilityDef>CWF_Ability_LaunchEMPShell</abilityDef>
+            <maxCharges>2</maxCharges>
+            <soundReload>Standard_Reload</soundReload>
+            <chargeNoun>shell</chargeNoun>
+            <ammoDef>Steel</ammoDef>
+            <ammoCountPerCharge>15</ammoCountPerCharge>
+          </li>
+          <li>
+            <abilityDef>CWF_Ability_LaunchSmokeShell</abilityDef>
+            <maxCharges>2</maxCharges>
+            <soundReload>Standard_Reload</soundReload>
+            <chargeNoun>shell</chargeNoun>
+            <ammoDef>Steel</ammoDef>
+            <ammoCountPerCharge>15</ammoCountPerCharge>
+          </li>
+          <li>
+            <abilityDef>CWF_Ability_LaunchIncendiaryShell</abilityDef>
+            <maxCharges>1</maxCharges>
+            <soundReload>Standard_Reload</soundReload>
+            <chargeNoun>shell</chargeNoun>
+            <ammoDef>Chemfuel</ammoDef>
+            <ammoCountPerCharge>15</ammoCountPerCharge>
+          </li>
+        </ammoOptions>
+      </li>
+    </modExtensions>
   </WeaponTraitDef>
 </Defs>

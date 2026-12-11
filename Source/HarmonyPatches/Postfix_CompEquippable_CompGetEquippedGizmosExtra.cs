@@ -13,11 +13,18 @@ public static class Postfix_CompEquippable_CompGetEquippedGizmosExtra {
             yield return gizmo;
         }
 
-        if (__instance.parent.TryGetComp<CompDynamicTraits>() is not { } comp) yield break;
         if (__instance.parent.ParentHolder is not Pawn_EquipmentTracker equipmentTracker) yield break;
 
-        foreach (var extraGizmo in comp.CompGetEquippedGizmosExtra(equipmentTracker.pawn)) {
-            yield return extraGizmo;
+        if (__instance.parent.TryGetComp<CompDynamicTraits>(out var compDynamicTraits)) {
+            foreach (var extraGizmo in compDynamicTraits.CompGetEquippedGizmosExtra(equipmentTracker.pawn)) {
+                yield return extraGizmo;
+            }
+        }
+
+        if (__instance.parent.TryGetComp<CompAbilityProvider>(out var compAbilityProvider)) {
+            foreach (var extraGizmo in compAbilityProvider.CompGetEquippedGizmosExtra(equipmentTracker.pawn)) {
+                yield return extraGizmo;
+            }
         }
     }
 }

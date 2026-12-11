@@ -146,28 +146,7 @@
         </graphicData>
       </li>
       <li>
-        <moduleDef>CWF_Module_GrenadeLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(222, 97)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_EMPLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(222, 97)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_SmokeLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(222, 97)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_IncendiaryLauncher</moduleDef>
+        <moduleDef>CWF_Module_UnderbarrelLauncher</moduleDef>
         <graphicData>
           <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
           <offset>(222, 97)</offset>
@@ -571,28 +550,7 @@
         </graphicData>
       </li>
       <li>
-        <moduleDef>CWF_Module_GrenadeLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(256, 119)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_EMPLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(256, 119)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_SmokeLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(256, 119)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_IncendiaryLauncher</moduleDef>
+        <moduleDef>CWF_Module_UnderbarrelLauncher</moduleDef>
         <graphicData>
           <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
           <offset>(256, 119)</offset>
@@ -735,28 +693,7 @@
         </graphicData>
       </li>
       <li>
-        <moduleDef>CWF_Module_GrenadeLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(272, 86)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_EMPLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(272, 86)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_SmokeLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(272, 86)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_IncendiaryLauncher</moduleDef>
+        <moduleDef>CWF_Module_UnderbarrelLauncher</moduleDef>
         <graphicData>
           <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
           <offset>(272, 86)</offset>
@@ -926,28 +863,7 @@
         </graphicData>
       </li>
       <li>
-        <moduleDef>CWF_Module_GrenadeLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(274, 122)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_EMPLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(274, 122)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_SmokeLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(274, 122)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_IncendiaryLauncher</moduleDef>
+        <moduleDef>CWF_Module_UnderbarrelLauncher</moduleDef>
         <graphicData>
           <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
           <offset>(274, 122)</offset>
@@ -1129,28 +1045,7 @@
         </graphicData>
       </li>
       <li>
-        <moduleDef>CWF_Module_GrenadeLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(210, 77)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_EMPLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(210, 77)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_SmokeLauncher</moduleDef>
-        <graphicData>
-          <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
-          <offset>(210, 77)</offset>
-        </graphicData>
-      </li>
-      <li>
-        <moduleDef>CWF_Module_IncendiaryLauncher</moduleDef>
+        <moduleDef>CWF_Module_UnderbarrelLauncher</moduleDef>
         <graphicData>
           <texturePath>CustomizeWeapon/Modules/Unberbarrel/GrenadeLauncher/GrenadeLauncher</texturePath>
           <offset>(210, 77)</offset>

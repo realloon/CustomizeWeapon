@@ -101,8 +101,8 @@
   </ThingDef>
 
   <ThingDef ParentName="CWF_Module">
-    <defName>CWF_Module_GrenadeLauncher</defName>
-    <label>grenade launcher</label>
+    <defName>CWF_Module_UnderbarrelLauncher</defName>
+    <label>underbarrel launcher</label>
     <graphicData>
       <texPath>CustomizeWeapon/Modules/Unberbarrel/Underbarrel</texPath>
     </graphicData>
@@ -118,103 +118,7 @@
     </recipeMaker>
     <modExtensions>
       <li Class="CWF.TraitModuleExtension">
-        <weaponTraitDef>CWF_Trait_GrenadeLauncher</weaponTraitDef>
-        <part>Underbarrel</part>
-        <rarity>Legendary</rarity>
-        <requiredWeaponTags>
-          <li>CWF_AssaultRifle</li>
-          <li>CWF_Shotgun</li>
-          <li>CWF_SMG</li>
-          <li>CWF_LMG</li>
-          <li>CWF_Handgun</li>
-        </requiredWeaponTags>
-      </li>
-    </modExtensions>
-  </ThingDef>
-
-  <ThingDef ParentName="CWF_Module">
-    <defName>CWF_Module_EMPLauncher</defName>
-    <label>EMP launcher</label>
-    <graphicData>
-      <texPath>CustomizeWeapon/Modules/Unberbarrel/Underbarrel</texPath>
-    </graphicData>
-    <statBases>
-      <WorkToMake>1500</WorkToMake>
-    </statBases>
-    <costList>
-      <Steel>10</Steel>
-      <ComponentIndustrial>1</ComponentIndustrial>
-    </costList>
-    <recipeMaker>
-      <researchPrerequisite>Gunsmithing</researchPrerequisite>
-    </recipeMaker>
-    <modExtensions>
-      <li Class="CWF.TraitModuleExtension">
-        <weaponTraitDef>CWF_Trait_EMPLauncher</weaponTraitDef>
-        <part>Underbarrel</part>
-        <rarity>Legendary</rarity>
-        <requiredWeaponTags>
-          <li>CWF_AssaultRifle</li>
-          <li>CWF_Shotgun</li>
-          <li>CWF_SMG</li>
-          <li>CWF_LMG</li>
-          <li>CWF_Handgun</li>
-        </requiredWeaponTags>
-      </li>
-    </modExtensions>
-  </ThingDef>
-
-  <ThingDef ParentName="CWF_Module">
-    <defName>CWF_Module_SmokeLauncher</defName>
-    <label>smoke launcher</label>
-    <graphicData>
-      <texPath>CustomizeWeapon/Modules/Unberbarrel/Underbarrel</texPath>
-    </graphicData>
-    <statBases>
-      <WorkToMake>1500</WorkToMake>
-    </statBases>
-    <costList>
-      <Steel>10</Steel>
-      <ComponentIndustrial>1</ComponentIndustrial>
-    </costList>
-    <recipeMaker>
-      <researchPrerequisite>Gunsmithing</researchPrerequisite>
-    </recipeMaker>
-    <modExtensions>
-      <li Class="CWF.TraitModuleExtension">
-        <weaponTraitDef>CWF_Trait_SmokeLauncher</weaponTraitDef>
-        <part>Underbarrel</part>
-        <rarity>Rare</rarity>
-        <requiredWeaponTags>
-          <li>CWF_AssaultRifle</li>
-          <li>CWF_Shotgun</li>
-          <li>CWF_SMG</li>
-          <li>CWF_LMG</li>
-          <li>CWF_Handgun</li>
-        </requiredWeaponTags>
-      </li>
-    </modExtensions>
-  </ThingDef>
-
-  <ThingDef ParentName="CWF_Module">
-    <defName>CWF_Module_IncendiaryLauncher</defName>
-    <label>incendiary launcher</label>
-    <graphicData>
-      <texPath>CustomizeWeapon/Modules/Unberbarrel/Underbarrel</texPath>
-    </graphicData>
-    <statBases>
-      <WorkToMake>1500</WorkToMake>
-    </statBases>
-    <costList>
-      <Steel>10</Steel>
-      <ComponentIndustrial>1</ComponentIndustrial>
-    </costList>
-    <recipeMaker>
-      <researchPrerequisite>Gunsmithing</researchPrerequisite>
-    </recipeMaker>
-    <modExtensions>
-      <li Class="CWF.TraitModuleExtension">
-        <weaponTraitDef>CWF_Trait_IncendiaryLauncher</weaponTraitDef>
+        <weaponTraitDef>CWF_Trait_UnderbarrelLauncher</weaponTraitDef>
         <part>Underbarrel</part>
         <rarity>Legendary</rarity>
         <requiredWeaponTags>

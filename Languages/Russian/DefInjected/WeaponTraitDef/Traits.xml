@@ -68,17 +68,8 @@
   <CWF_Trait_LaserSight.label>лазерный целеуказатель</CWF_Trait_LaserSight.label>
   <CWF_Trait_LaserSight.description>Лазерный целеуказатель проецирует видимую точку на цель. Ускоряет прицеливание и повышает точность на ближней и средней дистанции.</CWF_Trait_LaserSight.description>
 
-  <CWF_Trait_GrenadeLauncher.label>гранатомет</CWF_Trait_GrenadeLauncher.label>
-  <CWF_Trait_GrenadeLauncher.description>Пусковая установка для одной осколочно-фугасной гранаты. Наносит сильный урон по площади. После каждого выстрела нужна перезарядка.</CWF_Trait_GrenadeLauncher.description>
-
-  <CWF_Trait_EMPLauncher.label>ЭМИ-пусковая установка</CWF_Trait_EMPLauncher.label>
-  <CWF_Trait_EMPLauncher.description>Пусковая установка для ЭМИ-снарядов. Оглушает механоидов и выводит из строя электронику. Делает два выстрела до перезарядки.</CWF_Trait_EMPLauncher.description>
-
-  <CWF_Trait_SmokeLauncher.label>дымовая пусковая установка</CWF_Trait_SmokeLauncher.label>
-  <CWF_Trait_SmokeLauncher.description>Пусковая установка для дымовых снарядов. Создает плотную дымовую завесу при попадании. Делает два выстрела до перезарядки.</CWF_Trait_SmokeLauncher.description>
-
-  <CWF_Trait_IncendiaryLauncher.label>зажигательная пусковая установка</CWF_Trait_IncendiaryLauncher.label>
-  <CWF_Trait_IncendiaryLauncher.description>Пусковая установка для одного зажигательного снаряда, который разбрасывает огонь при попадании. После каждого выстрела нужна перезарядка.</CWF_Trait_IncendiaryLauncher.description>
+  <CWF_Trait_UnderbarrelLauncher.label>подствольный гранатомет</CWF_Trait_UnderbarrelLauncher.label>
+  <CWF_Trait_UnderbarrelLauncher.description>Модульный подствольный гранатомет, способный стрелять осколочными гранатами, ЭМИ-, дымовыми или зажигательными снарядами.</CWF_Trait_UnderbarrelLauncher.description>
 
   <CWF_Trait_HeavyRounds.label>тяжелые патроны</CWF_Trait_HeavyRounds.label>
   <CWF_Trait_HeavyRounds.description>Патроны с более тяжелыми пулями. Сильно повышают останавливающее действие и немного увеличивают урон.</CWF_Trait_HeavyRounds.description>

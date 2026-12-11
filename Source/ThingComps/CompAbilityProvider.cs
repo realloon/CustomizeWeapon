@@ -1,8 +1,8 @@
-using JetBrains.Annotations;
 using System.Diagnostics.CodeAnalysis;
 using HarmonyLib;
-using UnityEngine;
+using JetBrains.Annotations;
 using RimWorld.Utility;
+using UnityEngine;
 using Verse.Sound;
 
 namespace CWF;
@@ -10,189 +10,344 @@ namespace CWF;
 public class CompAbilityProvider : ThingComp {
     private static readonly AccessTools.FieldRef<Ability, bool> InCooldownRef =
         AccessTools.FieldRefAccess<Ability, bool>("inCooldown");
+
     private static readonly AccessTools.FieldRef<Ability, int> CooldownEndTickRef =
         AccessTools.FieldRefAccess<Ability, int>("cooldownEndTick");
+
     private static readonly AccessTools.FieldRef<Ability, int> CooldownDurationRef =
         AccessTools.FieldRefAccess<Ability, int>("cooldownDuration");
 
-    private readonly HashSet<AbilityDef> _managedAbilityDefs = [];
-    private List<CompProperties_EquippableAbilityReloadable> _abilityPropsToManage = [];
-    private List<AbilityState> _abilityStates = [];
+    private readonly Dictionary<AbilityDef, ReloadableAbility> _activeAbilities = [];
+    private readonly Dictionary<AbilityDef, AbilityState> _savedStates = [];
+    private List<CompProperties_EquippableAbilityReloadable> _baseAbilityProps = [];
+    private List<CompProperties_EquippableAbilityReloadable> _launcherOptions = [];
+    private AbilityDef? _selectedLauncherAbility;
+    private CompProperties_EquippableAbilityReloadable? _selectedLauncherOption;
 
     private Pawn? CurrentHolder => parent.ParentHolder is Pawn_EquipmentTracker equipmentTracker
         ? equipmentTracker.pawn
         : null;
 
-    private static Pawn_AbilityTracker AbilityTrackerFor(Pawn pawn) {
-        return pawn.abilities ??= new Pawn_AbilityTracker(pawn);
+    private static Pawn_AbilityTracker AbilityTrackerFor(Pawn pawn) =>
+        pawn.abilities ??= new Pawn_AbilityTracker(pawn);
+
+    public Dictionary<AbilityDef, ReloadableAbility>.ValueCollection Reloadables => _activeAbilities.Values;
+
+    public void SyncFromTraits(IEnumerable<WeaponTraitDef> traits, bool isPostLoad) {
+        var baseProps = new List<CompProperties_EquippableAbilityReloadable>();
+        var launcherOptions = new List<CompProperties_EquippableAbilityReloadable>();
+
+        foreach (var trait in traits) {
+            if (trait.abilityProps != null) {
+                baseProps.Add(trait.abilityProps);
+            }
+
+            if (trait.GetModExtension<UnderbarrelLauncherExtension>() is { ammoOptions.Count: > 0 } launcherExt) {
+                launcherOptions.AddRange(launcherExt.ammoOptions);
+            }
+        }
+
+        _baseAbilityProps = baseProps;
+        _launcherOptions = launcherOptions;
+        _selectedLauncherOption =
+            _selectedLauncherAbility != null ? FindLauncherOption(_selectedLauncherAbility) : null;
+        if (_selectedLauncherOption == null) {
+            _selectedLauncherAbility = null;
+        }
+
+        Reconcile(isPostLoad);
     }
 
-    public IEnumerable<ReloadableAbility> Reloadables => _abilityPropsToManage
-        .Where(abilityProps => TryGetManagedAbility(abilityProps.abilityDef, out _, out _))
-        .Select(abilityProps => new ReloadableAbility(this, abilityProps.abilityDef));
+    public void SelectLauncherAmmo(AbilityDef? abilityDef) {
+        if (_selectedLauncherAbility == abilityDef) return;
 
-    public void SetOrUpdateAbilities(List<CompProperties_EquippableAbilityReloadable> newPropsList, bool isPostLoad) {
-        _abilityPropsToManage = newPropsList;
-        PruneStoredStates();
+        var option = abilityDef != null ? FindLauncherOption(abilityDef) : null;
+        if (abilityDef != null && option == null) return;
 
-        var holder = CurrentHolder;
-        if (holder != null) {
-            SyncAbilities(holder, isPostLoad);
-        }
+        _selectedLauncherAbility = abilityDef;
+        _selectedLauncherOption = option;
+        Reconcile(isPostLoad: false);
+    }
+
+    public IEnumerable<Gizmo> CompGetEquippedGizmosExtra(Pawn owner) {
+        if (owner.Faction != Faction.OfPlayer || !owner.Drafted || _launcherOptions.Count == 0) yield break;
+
+        var selectedOption = _selectedLauncherOption;
+        var icon = selectedOption?.abilityDef.uiIcon ?? _launcherOptions[0].abilityDef.uiIcon;
+
+        yield return new Command_Action {
+            defaultLabel = selectedOption != null
+                ? "CWF_LauncherAmmoSwitch".Translate()
+                : "CWF_LauncherAmmoSelect".Translate(),
+            icon = icon,
+            defaultIconColor = selectedOption == null ? Color.gray : Color.white,
+            Order = 0.1f,
+            action = OpenLauncherAmmoMenu
+        };
     }
 
     public override void Notify_Equipped(Pawn pawn) {
         base.Notify_Equipped(pawn);
-        SyncAbilities(pawn, false);
+        if (_activeAbilities.Count == 0) return;
+
+        var tracker = AbilityTrackerFor(pawn);
+        foreach (var entry in _activeAbilities.Values) {
+            Attach(entry, pawn, tracker, isPostLoad: false);
+        }
     }
 
     public override void Notify_Unequipped(Pawn pawn) {
         base.Notify_Unequipped(pawn);
-        if (_managedAbilityDefs.Count == 0) return;
+        if (_activeAbilities.Count == 0) return;
 
-        CaptureManagedAbilityStates(pawn);
-
-        var abilityTracker = AbilityTrackerFor(pawn);
-        foreach (var abilityDef in _managedAbilityDefs) {
-            abilityTracker.RemoveAbility(abilityDef);
+        var tracker = AbilityTrackerFor(pawn);
+        foreach (var entry in _activeAbilities.Values) {
+            Detach(entry, tracker);
         }
-
-        _managedAbilityDefs.Clear();
     }
 
     public override void PostExposeData() {
         base.PostExposeData();
 
+        List<AbilityState>? serializedStates = null;
         if (Scribe.mode == LoadSaveMode.Saving) {
-            var holder = CurrentHolder;
-            if (holder != null) {
-                CaptureManagedAbilityStates(holder);
-            }
+            CaptureLiveStates();
+            serializedStates = [.. _savedStates.Values];
         }
 
-        Scribe_Collections.Look(ref _abilityStates, "abilityStates", LookMode.Deep);
+        Scribe_Defs.Look(ref _selectedLauncherAbility, "selectedLauncherAbility");
+        if (Scribe.mode is LoadSaveMode.Saving or LoadSaveMode.LoadingVars) {
+            Scribe_Collections.Look(ref serializedStates, "abilityStates", LookMode.Deep);
+        }
 
-        if (Scribe.mode == LoadSaveMode.PostLoadInit) {
-            _managedAbilityDefs.Clear();
+        if (Scribe.mode == LoadSaveMode.LoadingVars) {
+            _activeAbilities.Clear();
+            _savedStates.Clear();
+            _selectedLauncherOption = null;
+
+            if (serializedStates == null) return;
+
+            foreach (var state in serializedStates) {
+                if (state.AbilityDef != null) {
+                    _savedStates[state.AbilityDef] = state;
+                }
+            }
         }
     }
 
     public bool IsEquippedBy(Pawn pawn) => CurrentHolder == pawn;
 
-    public IEnumerable<ReloadableAbility> GetReloadablesNeeding(ThingDef resourceDef, bool allowForcedReload) =>
-        Reloadables.Where(reloadable => reloadable.AmmoDef == resourceDef && reloadable.NeedsReload(allowForcedReload));
+    public IEnumerable<ReloadableAbility> GetReloadablesNeeding(ThingDef resourceDef, bool allowForcedReload) {
+        if (_activeAbilities.Count == 0) yield break;
 
-    public bool TryGetReloadable(AbilityDef abilityDef, out ReloadableAbility reloadable) {
-        if (TryGetManagedAbility(abilityDef, out _, out _)) {
-            reloadable = new ReloadableAbility(this, abilityDef);
+        foreach (var reloadable in _activeAbilities.Values) {
+            if (reloadable.AmmoDef == resourceDef && reloadable.NeedsReload(allowForcedReload)) {
+                yield return reloadable;
+            }
+        }
+    }
+
+    public bool TryGetReloadable(AbilityDef abilityDef, [NotNullWhen(true)] out ReloadableAbility? reloadable) {
+        if (_activeAbilities.TryGetValue(abilityDef, out reloadable) && reloadable.IsLive) {
             return true;
         }
 
-        reloadable = null!;
+        reloadable = null;
         return false;
     }
 
-    internal bool TryGetReloadableData(AbilityDef abilityDef, out Ability ability,
-        out CompProperties_EquippableAbilityReloadable abilityProps) {
-        return TryGetManagedAbility(abilityDef, out ability, out abilityProps) && ability.UsesCharges;
+    private void Reconcile(bool isPostLoad) {
+        var desired = BuildDesiredAbilities();
+        var holder = CurrentHolder;
+        var tracker = holder != null ? AbilityTrackerFor(holder) : null;
+
+        if (_activeAbilities.Count > 0) {
+            List<AbilityDef>? toRemove = null;
+            foreach (var abilityDef in _activeAbilities.Keys) {
+                if (!desired.ContainsKey(abilityDef)) {
+                    (toRemove ??= []).Add(abilityDef);
+                }
+            }
+
+            if (toRemove != null) {
+                foreach (var abilityDef in toRemove) {
+                    var entry = _activeAbilities[abilityDef];
+                    var remainingCharges = GetRemainingCharges(entry);
+
+                    if (!isPostLoad && remainingCharges > 0) {
+                        RefundLoadedAmmo(entry.Props, remainingCharges, holder);
+                    }
+
+                    if (tracker != null && entry.LiveAbility != null) {
+                        tracker.RemoveAbility(abilityDef);
+                        entry.LiveAbility = null;
+                    }
+
+                    _savedStates.Remove(abilityDef);
+                    _activeAbilities.Remove(abilityDef);
+                }
+            }
+        }
+
+        if (_savedStates.Count > 0) {
+            List<AbilityDef>? staleStates = null;
+            foreach (var abilityDef in _savedStates.Keys) {
+                if (!desired.ContainsKey(abilityDef)) {
+                    (staleStates ??= []).Add(abilityDef);
+                }
+            }
+
+            if (staleStates != null) {
+                foreach (var abilityDef in staleStates) {
+                    _savedStates.Remove(abilityDef);
+                }
+            }
+        }
+
+        foreach (var (abilityDef, abilityProps) in desired) {
+            if (_activeAbilities.TryGetValue(abilityDef, out var existing)) {
+                existing.Props = abilityProps;
+                if (existing.LiveAbility != null) {
+                    ApplyProps(existing.LiveAbility, abilityProps);
+                } else if (holder != null && tracker != null) {
+                    Attach(existing, holder, tracker, isPostLoad);
+                }
+
+                continue;
+            }
+
+            var entry = new ReloadableAbility(this, abilityProps);
+            _activeAbilities[abilityDef] = entry;
+
+            if (holder != null && tracker != null) {
+                Attach(entry, holder, tracker, isPostLoad);
+            }
+        }
     }
 
-    internal void ReloadFrom(Thing reloadResource, AbilityDef abilityDef) {
-        if (!TryGetReloadableData(abilityDef, out var ability, out var abilityProps)) {
-            return;
+    private Dictionary<AbilityDef, CompProperties_EquippableAbilityReloadable> BuildDesiredAbilities() {
+        var desired =
+            new Dictionary<AbilityDef, CompProperties_EquippableAbilityReloadable>(_baseAbilityProps.Count + 1);
+
+        foreach (var abilityProps in _baseAbilityProps) {
+            desired.TryAdd(abilityProps.abilityDef, abilityProps);
         }
 
-        if (abilityProps.ammoDef != reloadResource.def || ability.RemainingCharges >= ability.maxCharges) {
-            return;
+        if (_selectedLauncherOption != null) {
+            desired.TryAdd(_selectedLauncherOption.abilityDef, _selectedLauncherOption);
         }
 
-        var resourceCountPerCharge = abilityProps.ammoCountPerCharge;
-        if (resourceCountPerCharge <= 0) {
-            return;
-        }
-
-        var chargesToRefill = ability.maxCharges - ability.RemainingCharges;
-        var resourceNeeded = chargesToRefill * resourceCountPerCharge;
-        var resourceToConsume = Mathf.Min(reloadResource.stackCount, resourceNeeded);
-        var chargesGained = resourceToConsume / resourceCountPerCharge;
-        if (chargesGained <= 0) {
-            return;
-        }
-
-        reloadResource.SplitOff(chargesGained * resourceCountPerCharge).Destroy();
-        ability.RemainingCharges += chargesGained;
-        abilityProps.soundReload?.PlayOneShot(new TargetInfo(parent.PositionHeld, parent.MapHeld));
-        StoreState(new AbilityState(ability));
+        return desired;
     }
 
-    private void SyncAbilities(Pawn holder, bool isPostLoad) {
-        if (_abilityPropsToManage.Count == 0 && _managedAbilityDefs.Count == 0) return;
+    private void Attach(ReloadableAbility entry, Pawn holder, Pawn_AbilityTracker tracker, bool isPostLoad) {
+        var abilityDef = entry.AbilityDef;
+        var existingAbility = tracker.GetAbility(abilityDef);
 
-        var abilityTracker = AbilityTrackerFor(holder);
-
-        CaptureManagedAbilityStates(holder);
-
-        var desiredAbilityDefs = _abilityPropsToManage
-            .Select(abilityProps => abilityProps.abilityDef)
-            .ToHashSet();
-
-        foreach (var managedAbilityDef in
-                 _managedAbilityDefs.Where(def => !desiredAbilityDefs.Contains(def)).ToList()) {
-            abilityTracker.RemoveAbility(managedAbilityDef);
-            _managedAbilityDefs.Remove(managedAbilityDef);
-            RemoveStoredState(managedAbilityDef);
-        }
-
-        foreach (var abilityProps in _abilityPropsToManage) {
-            SyncAbility(holder, abilityTracker, abilityProps, isPostLoad);
-        }
-    }
-
-    private void SyncAbility(Pawn holder, Pawn_AbilityTracker abilityTracker,
-        CompProperties_EquippableAbilityReloadable abilityProps, bool isPostLoad) {
-        var abilityDef = abilityProps.abilityDef;
-        var wasManaged = _managedAbilityDefs.Contains(abilityDef);
-        var ability = abilityTracker.GetAbility(abilityDef);
-
-        if (!wasManaged && ability != null) {
-            if (isPostLoad && TryGetStoredState(abilityDef, out var storedState)) {
-                _managedAbilityDefs.Add(abilityDef);
-                ApplyProps(ability, abilityProps);
-                ApplyStoredState(ability, storedState);
+        if (existingAbility != null) {
+            if (!isPostLoad) {
+                Log.Error(
+                    $"[CWF] {parent.def.defName} cannot manage ability '{abilityDef.defName}' on {holder.LabelShortCap} " +
+                    "because the pawn already has the same AbilityDef from another source.");
                 return;
             }
 
-            Log.Error(
-                $"[CWF] {parent.def.defName} cannot manage ability '{abilityDef.defName}' on {holder.LabelShortCap} " +
-                "because the pawn already has the same AbilityDef from another source.");
+            entry.LiveAbility = existingAbility;
+            ApplyProps(existingAbility, entry.Props);
+            if (_savedStates.TryGetValue(abilityDef, out var loadedState)) {
+                ApplyStoredState(existingAbility, loadedState);
+            }
+
             return;
         }
 
-        var created = false;
-        if (ability == null) {
-            abilityTracker.GainAbility(abilityDef);
-            ability = abilityTracker.GetAbility(abilityDef)!;
-            created = true;
-        }
+        tracker.GainAbility(abilityDef);
+        var ability = tracker.GetAbility(abilityDef);
+        if (ability == null) return;
 
-        if (!wasManaged) {
-            _managedAbilityDefs.Add(abilityDef);
-        }
+        entry.LiveAbility = ability;
+        ApplyProps(ability, entry.Props);
 
-        ApplyProps(ability, abilityProps);
-
-        if (!created) {
-            return;
-        }
-
-        if (TryGetStoredState(abilityDef, out var restoredState)) {
+        if (_savedStates.TryGetValue(abilityDef, out var restoredState)) {
             ApplyStoredState(ability, restoredState);
             return;
         }
 
-        if (!isPostLoad) {
-            ability.RemainingCharges = ability.maxCharges;
+        ability.RemainingCharges = entry.Props.ammoDef != null ? 0 : ability.maxCharges;
+    }
+
+    private void Detach(ReloadableAbility entry, Pawn_AbilityTracker tracker) {
+        if (entry.LiveAbility == null) return;
+
+        _savedStates[entry.AbilityDef] = new AbilityState(entry.LiveAbility);
+        tracker.RemoveAbility(entry.AbilityDef);
+        entry.LiveAbility = null;
+    }
+
+    private void CaptureLiveStates() {
+        foreach (var entry in _activeAbilities.Values) {
+            if (entry.LiveAbility != null) {
+                _savedStates[entry.AbilityDef] = new AbilityState(entry.LiveAbility);
+            }
         }
+    }
+
+    private int GetRemainingCharges(ReloadableAbility entry) {
+        if (entry.LiveAbility != null) return entry.LiveAbility.RemainingCharges;
+
+        return _savedStates.TryGetValue(entry.AbilityDef, out var state) ? state.RemainingCharges : 0;
+    }
+
+    private CompProperties_EquippableAbilityReloadable? FindLauncherOption(AbilityDef abilityDef) {
+        foreach (var option in _launcherOptions) {
+            if (option.abilityDef == abilityDef) return option;
+        }
+
+        return null;
+    }
+
+    private void RefundLoadedAmmo(CompProperties_EquippableAbilityReloadable abilityProps, int remainingCharges,
+        Pawn? holder) {
+        if (abilityProps.ammoDef == null || abilityProps.ammoCountPerCharge <= 0) return;
+
+        var map = holder?.MapHeld ?? parent.MapHeld;
+        var dropPosition = holder?.MapHeld != null ? holder.PositionHeld : parent.PositionHeld;
+        if (map == null && holder?.inventory?.innerContainer == null) return;
+
+        var totalToRefund = remainingCharges * abilityProps.ammoCountPerCharge;
+        while (totalToRefund > 0) {
+            var stack = ThingMaker.MakeThing(abilityProps.ammoDef);
+            stack.stackCount = Math.Min(totalToRefund, abilityProps.ammoDef.stackLimit);
+            totalToRefund -= stack.stackCount;
+
+            if (map != null) {
+                GenPlace.TryPlaceThing(stack, dropPosition, map, ThingPlaceMode.Near);
+            } else if (holder?.inventory?.innerContainer == null || !holder.inventory.innerContainer.TryAdd(stack)) {
+                stack.Destroy();
+            }
+        }
+    }
+
+    private void OpenLauncherAmmoMenu() {
+        var options = new List<FloatMenuOption>(_launcherOptions.Count);
+
+        foreach (var option in _launcherOptions) {
+            var isSelected = option.abilityDef == _selectedLauncherAbility;
+            var ammoLabel = option.ammoDef?.LabelCap.ToString() ?? string.Empty;
+            var label = "CWF_LauncherAmmoOption".Translate(
+                option.abilityDef.LabelCap.Named("ABILITY"),
+                ammoLabel.Named("AMMO"),
+                option.ammoCountPerCharge.Named("COUNT"));
+
+            var targetAbilityDef = option.abilityDef;
+            options.Add(new FloatMenuOption(
+                label,
+                isSelected ? null : () => SelectLauncherAmmo(targetAbilityDef),
+                option.abilityDef.uiIcon,
+                Color.white));
+        }
+
+        Find.WindowStack.Add(new FloatMenu(options));
     }
 
     private static void ApplyProps(Ability ability, CompProperties_EquippableAbilityReloadable abilityProps) {
@@ -210,89 +365,32 @@ public class CompAbilityProvider : ThingComp {
         CooldownEndTickRef(ability) = hasCooldown ? GenTicks.TicksGame + storedState.CooldownTicksRemaining : 0;
         CooldownDurationRef(ability) = hasCooldown ? storedState.CooldownTicksTotal : 0;
     }
-
-    private void CaptureManagedAbilityStates(Pawn holder) {
-        if (_managedAbilityDefs.Count == 0) return;
-
-        var abilityTracker = AbilityTrackerFor(holder);
-
-        foreach (var abilityDef in _managedAbilityDefs.ToList()) {
-            var ability = abilityTracker.GetAbility(abilityDef);
-            if (ability == null) {
-                _managedAbilityDefs.Remove(abilityDef);
-                continue;
-            }
-
-            StoreState(new AbilityState(ability));
-        }
-    }
-
-    private void PruneStoredStates() {
-        var desiredAbilityDefs = _abilityPropsToManage
-            .Select(abilityProps => abilityProps.abilityDef)
-            .ToHashSet();
-
-        _abilityStates.RemoveAll(state => !desiredAbilityDefs.Contains(state.AbilityDef));
-    }
-
-    private bool TryGetStoredState(AbilityDef abilityDef, [NotNullWhen(true)] out AbilityState? storedState) {
-        storedState = _abilityStates.FirstOrDefault(state => state.AbilityDef == abilityDef);
-        return storedState != null;
-    }
-
-    private void StoreState(AbilityState newState) {
-        RemoveStoredState(newState.AbilityDef);
-        _abilityStates.Add(newState);
-    }
-
-    private void RemoveStoredState(AbilityDef abilityDef) {
-        _abilityStates.RemoveAll(state => state.AbilityDef == abilityDef);
-    }
-
-    private bool TryGetManagedAbility(AbilityDef abilityDef, out Ability ability,
-        out CompProperties_EquippableAbilityReloadable abilityProps) {
-        ability = null!;
-
-        var matchedProps = _abilityPropsToManage.FirstOrDefault(candidate => candidate.abilityDef == abilityDef);
-        if (matchedProps == null || !_managedAbilityDefs.Contains(abilityDef)) {
-            abilityProps = null!;
-            return false;
-        }
-
-        abilityProps = matchedProps;
-
-        var holder = CurrentHolder;
-        if (holder == null) {
-            return false;
-        }
-
-        ability = AbilityTrackerFor(holder).GetAbility(abilityDef);
-        return ability != null;
-    }
 }
 
-public sealed class ReloadableAbility(CompAbilityProvider provider, AbilityDef abilityDef) : IReloadableComp {
-    private CompAbilityProvider Provider { get; } = provider;
-    public AbilityDef AbilityDef { get; } = abilityDef;
+public sealed class ReloadableAbility(
+    CompAbilityProvider provider,
+    CompProperties_EquippableAbilityReloadable props) : IReloadableComp {
+    internal CompProperties_EquippableAbilityReloadable Props { get; set; } = props;
+    internal Ability? LiveAbility { get; set; }
 
-    public string AbilityLabel => TryResolve(out var ability, out _)
-        ? ability.def.LabelCap
-        : AbilityDef.label.CapitalizeFirst();
+    internal bool IsLive => LiveAbility is { UsesCharges: true };
 
-    public Thing ReloadableThing => Provider.parent;
-    public ThingDef? AmmoDef => TryResolve(out _, out var abilityProps) ? abilityProps.ammoDef : null;
-    public int BaseReloadTicks => TryResolve(out _, out var abilityProps) ? abilityProps.baseReloadTicks : 60;
-    public int RemainingCharges => TryResolve(out var ability, out _) ? ability.RemainingCharges : 0;
-    public int MaxCharges => TryResolve(out var ability, out _) ? ability.maxCharges : 0;
+    public AbilityDef AbilityDef => Props.abilityDef;
+    public string AbilityLabel => Props.abilityDef.LabelCap;
+    public Thing ReloadableThing => provider.parent;
+    public ThingDef? AmmoDef => IsLive ? Props.ammoDef : null;
+    public int BaseReloadTicks => Props.baseReloadTicks;
+    public int RemainingCharges => LiveAbility?.RemainingCharges ?? 0;
+    public int MaxCharges => LiveAbility?.maxCharges ?? Props.maxCharges;
     public string LabelRemaining => $"{RemainingCharges} / {MaxCharges}";
 
     public bool CanBeUsed(out string reason) {
-        if (!TryResolve(out var ability, out _)) {
+        if (!IsLive) {
             reason = null!;
             return false;
         }
 
-        if (ability.RemainingCharges > 0) {
+        if (LiveAbility!.RemainingCharges > 0) {
             reason = null!;
             return true;
         }
@@ -302,73 +400,64 @@ public sealed class ReloadableAbility(CompAbilityProvider provider, AbilityDef a
     }
 
     public bool NeedsReload(bool allowForceReload) {
-        if (!TryResolve(out var ability, out _)) {
-            return false;
-        }
+        if (!IsLive) return false;
 
         return allowForceReload
-            ? ability.RemainingCharges < ability.maxCharges
-            : ability.RemainingCharges <= 0;
+            ? LiveAbility!.RemainingCharges < LiveAbility.maxCharges
+            : LiveAbility!.RemainingCharges <= 0;
     }
 
-    public int MinAmmoNeeded(bool allowForcedReload) {
-        if (!NeedsReload(allowForcedReload)) {
-            return 0;
-        }
+    public int MinAmmoNeeded(bool allowForcedReload) =>
+        NeedsReload(allowForcedReload) ? Props.ammoCountPerCharge : 0;
 
-        return TryResolve(out _, out var abilityProps)
-            ? abilityProps.ammoCountPerCharge
+    public int MaxAmmoNeeded(bool allowForcedReload) =>
+        NeedsReload(allowForcedReload)
+            ? (LiveAbility!.maxCharges - LiveAbility.RemainingCharges) * Props.ammoCountPerCharge
             : 0;
-    }
 
-    public int MaxAmmoNeeded(bool allowForcedReload) {
-        if (!TryResolve(out var ability, out var abilityProps) || !NeedsReload(allowForcedReload)) {
-            return 0;
-        }
-
-        return (ability.maxCharges - ability.RemainingCharges) * abilityProps.ammoCountPerCharge;
-    }
-
-    public int MaxAmmoAmount() {
-        if (!TryResolve(out var ability, out var abilityProps)) {
-            return 0;
-        }
-
-        return ability.maxCharges * abilityProps.ammoCountPerCharge;
-    }
+    public int MaxAmmoAmount() =>
+        IsLive ? LiveAbility!.maxCharges * Props.ammoCountPerCharge : 0;
 
     public void ReloadFrom(Thing ammo) {
-        Provider.ReloadFrom(ammo, AbilityDef);
+        if (!IsLive) return;
+
+        var ability = LiveAbility!;
+        if (Props.ammoDef != ammo.def || ability.RemainingCharges >= ability.maxCharges) return;
+
+        var resourceCountPerCharge = Props.ammoCountPerCharge;
+        if (resourceCountPerCharge <= 0) return;
+
+        var chargesToRefill = ability.maxCharges - ability.RemainingCharges;
+        var resourceToConsume = Mathf.Min(ammo.stackCount, chargesToRefill * resourceCountPerCharge);
+        var chargesGained = resourceToConsume / resourceCountPerCharge;
+        if (chargesGained <= 0) return;
+
+        ammo.SplitOff(chargesGained * resourceCountPerCharge).Destroy();
+        ability.RemainingCharges += chargesGained;
+        Props.soundReload?.PlayOneShot(new TargetInfo(ReloadableThing.PositionHeld, ReloadableThing.MapHeld));
     }
 
     public string DisabledReason(int minNeeded, int maxNeeded) {
-        if (!TryResolve(out _, out var abilityProps)) {
-            return "CommandReload_NoCharges".Translate();
-        }
-
-        var resourceDef = abilityProps.ammoDef;
+        var resourceDef = Props.ammoDef;
         if (resourceDef == null) {
-            return "CommandReload_NoCharges".Translate(abilityProps.ChargeNounArgument);
+            return "CommandReload_NoCharges".Translate(Props.ChargeNounArgument);
         }
 
         var countLabel = minNeeded == maxNeeded ? minNeeded.ToString() : $"{minNeeded}-{maxNeeded}";
-        return "CommandReload_NoAmmo".Translate(abilityProps.ChargeNounArgument, resourceDef.Named("AMMO"),
+        return "CommandReload_NoAmmo".Translate(Props.ChargeNounArgument, resourceDef.Named("AMMO"),
             countLabel.Named("COUNT"));
-    }
-
-    private bool TryResolve(out Ability ability, out CompProperties_EquippableAbilityReloadable abilityProps) {
-        return Provider.TryGetReloadableData(AbilityDef, out ability, out abilityProps);
     }
 }
 
 public class AbilityState : IExposable {
-    public AbilityDef AbilityDef = null!;
+    public AbilityDef? AbilityDef;
     public int RemainingCharges;
     public int CooldownTicksRemaining;
     public int CooldownTicksTotal;
 
     [UsedImplicitly]
-    public AbilityState() { }
+    public AbilityState() {
+    }
 
     public AbilityState(Ability ability) {
         AbilityDef = ability.def;

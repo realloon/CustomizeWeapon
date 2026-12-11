@@ -18,6 +18,9 @@
   <!-- #region Gizmo -->
   <CWF_WeaponPanel>武器面板</CWF_WeaponPanel>
   <CWF_WeaponPanelDesc>開啟武器面板</CWF_WeaponPanelDesc>
+  <CWF_LauncherAmmoSelect>選擇彈藥</CWF_LauncherAmmoSelect>
+  <CWF_LauncherAmmoSwitch>切換彈藥</CWF_LauncherAmmoSwitch>
+  <CWF_LauncherAmmoOption>{ABILITY}（{AMMO} ×{COUNT}）</CWF_LauncherAmmoOption>
   <!-- #endregion -->
 
   <!-- #region Menu -->

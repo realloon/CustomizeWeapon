@@ -69,17 +69,8 @@
   <CWF_Trait_LaserSight.label>激光辅瞄器</CWF_Trait_LaserSight.label>
   <CWF_Trait_LaserSight.description>激光辅瞄器直接在目标身上投射出明亮的激光点。射手可以快速、直观的射击，显著减少瞄准耗时，并提升中近距离的射击精度。</CWF_Trait_LaserSight.description>
 
-  <CWF_Trait_GrenadeLauncher.label>榴弹发射器</CWF_Trait_GrenadeLauncher.label>
-  <CWF_Trait_GrenadeLauncher.description>该发射器发射一枚高爆破片榴弹，造成大范围的高爆伤害。每次使用后都需重新装填。</CWF_Trait_GrenadeLauncher.description>
-
-  <CWF_Trait_EMPLauncher.label>EMP弹发射器</CWF_Trait_EMPLauncher.label>
-  <CWF_Trait_EMPLauncher.description>该发射器发射特制的 EMP 弹头，命中时释放的电磁脉冲能击晕机械体并瘫痪电子设备。重新装填前可发射两次。</CWF_Trait_EMPLauncher.description>
-
-  <CWF_Trait_SmokeLauncher.label>烟雾发射器</CWF_Trait_SmokeLauncher.label>
-  <CWF_Trait_SmokeLauncher.description>该发射器发射烟雾弹，撞击时释放浓密烟雾，非常适合用于遮蔽视线、创造掩护。重新装填前可发射两次。</CWF_Trait_SmokeLauncher.description>
-
-  <CWF_Trait_IncendiaryLauncher.label>燃烧发射器</CWF_Trait_IncendiaryLauncher.label>
-  <CWF_Trait_IncendiaryLauncher.description>该发射器发射燃烧弹，撞击时释放一片火海，会点燃目标。每次使用后都需重新装填。</CWF_Trait_IncendiaryLauncher.description>
+  <CWF_Trait_UnderbarrelLauncher.label>下挂发射器</CWF_Trait_UnderbarrelLauncher.label>
+  <CWF_Trait_UnderbarrelLauncher.description>模块化下挂发射器，可根据需要切换发射破片榴弹、EMP弹、烟雾弹或燃烧弹。</CWF_Trait_UnderbarrelLauncher.description>
 
   <CWF_Trait_HeavyRounds.label>重型弹</CWF_Trait_HeavyRounds.label>
   <CWF_Trait_HeavyRounds.description>具有重型弹头的特种弹药。其具有强大动能，抑制力显著增强，同时也略微提升伤害。</CWF_Trait_HeavyRounds.description>

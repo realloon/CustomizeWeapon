@@ -17,6 +17,9 @@
   <CWF_WeaponColorUnavailable>Покраска доступна только в динамическом виде.</CWF_WeaponColorUnavailable>
   <CWF_WeaponPanel>Панель оружия</CWF_WeaponPanel>
   <CWF_WeaponPanelDesc>Открыть панель оружия</CWF_WeaponPanelDesc>
+  <CWF_LauncherAmmoSelect>Выбрать боеприпасы</CWF_LauncherAmmoSelect>
+  <CWF_LauncherAmmoSwitch>Сменить боеприпасы</CWF_LauncherAmmoSwitch>
+  <CWF_LauncherAmmoOption>{ABILITY} ({AMMO} x{COUNT})</CWF_LauncherAmmoOption>
 
   <CWF_PickUp>Подобрать {MODULE_label}</CWF_PickUp>
 

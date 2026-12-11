@@ -68,17 +68,8 @@
   <CWF_Trait_LaserSight.label>雷射瞄準器</CWF_Trait_LaserSight.label>
   <CWF_Trait_LaserSight.description>雷射瞄準器直接在目標身上投射出明亮的雷射點。射手可以快速、直觀地射擊，顯著減少瞄準耗時，並提升中近距離的射擊精度。</CWF_Trait_LaserSight.description>
 
-  <CWF_Trait_GrenadeLauncher.label>榴彈發射器</CWF_Trait_GrenadeLauncher.label>
-  <CWF_Trait_GrenadeLauncher.description>該發射器可發射一枚高爆破片榴彈，造成大範圍的高爆傷害。每次使用後都需重新裝填。</CWF_Trait_GrenadeLauncher.description>
-
-  <CWF_Trait_EMPLauncher.label>電磁脈衝彈發射器</CWF_Trait_EMPLauncher.label>
-  <CWF_Trait_EMPLauncher.description>該發射器可發射特製的 EMP 彈頭，命中時釋放的電磁脈衝能擊暈機械體並癱瘓電子設備。重新裝填前可發射兩次。</CWF_Trait_EMPLauncher.description>
-
-  <CWF_Trait_SmokeLauncher.label>煙霧彈發射器</CWF_Trait_SmokeLauncher.label>
-  <CWF_Trait_SmokeLauncher.description>該發射器可發射煙霧彈，撞擊時會釋放濃密煙霧，非常適合用於遮蔽視線、製造掩護。重新裝填前可發射兩次。</CWF_Trait_SmokeLauncher.description>
-
-  <CWF_Trait_IncendiaryLauncher.label>燃燒彈發射器</CWF_Trait_IncendiaryLauncher.label>
-  <CWF_Trait_IncendiaryLauncher.description>該發射器可發射燃燒彈，撞擊時會釋放一片火海，並點燃目標。每次使用後都需重新裝填。</CWF_Trait_IncendiaryLauncher.description>
+  <CWF_Trait_UnderbarrelLauncher.label>下掛發射器</CWF_Trait_UnderbarrelLauncher.label>
+  <CWF_Trait_UnderbarrelLauncher.description>模組化下掛發射器，可依需求切換發射破片榴彈、電磁脈衝彈、煙霧彈或燃燒彈。</CWF_Trait_UnderbarrelLauncher.description>
 
   <CWF_Trait_HeavyRounds.label>重型彈</CWF_Trait_HeavyRounds.label>
   <CWF_Trait_HeavyRounds.description>具有重型彈頭的特種彈藥。其具有強大動能，制止力顯著增強，同時也略微提升傷害。</CWF_Trait_HeavyRounds.description>

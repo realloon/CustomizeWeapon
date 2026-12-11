@@ -23,10 +23,7 @@
   <CWF_Module_VerticalGrip.label>вертикальная рукоять</CWF_Module_VerticalGrip.label>
   <CWF_Module_TriangularGrip.label>угловая рукоять</CWF_Module_TriangularGrip.label>
   <CWF_Module_LaserSight.label>лазерный целеуказатель</CWF_Module_LaserSight.label>
-  <CWF_Module_GrenadeLauncher.label>гранатомет</CWF_Module_GrenadeLauncher.label>
-  <CWF_Module_EMPLauncher.label>ЭМИ-пусковая установка</CWF_Module_EMPLauncher.label>
-  <CWF_Module_SmokeLauncher.label>дымовая пусковая установка</CWF_Module_SmokeLauncher.label>
-  <CWF_Module_IncendiaryLauncher.label>зажигательная пусковая установка</CWF_Module_IncendiaryLauncher.label>
+  <CWF_Module_UnderbarrelLauncher.label>подствольный гранатомет</CWF_Module_UnderbarrelLauncher.label>
   <CWF_Module_HeavyRounds.label>тяжелые патроны</CWF_Module_HeavyRounds.label>
   <CWF_Module_HollowPointRounds.label>экспансивные патроны</CWF_Module_HollowPointRounds.label>
   <CWF_Module_ToxRounds.label>токсичные патроны</CWF_Module_ToxRounds.label>

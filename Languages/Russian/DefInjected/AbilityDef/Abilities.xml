@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <CWF_Ability_LaunchFragGrenade.label>осколочная граната</CWF_Ability_LaunchFragGrenade.label>
+  <CWF_Ability_LaunchFragGrenade.description>Выстреливает осколочной гранатой.</CWF_Ability_LaunchFragGrenade.description>
+
+  <CWF_Ability_LaunchEMPShell.label>ЭМИ-снаряд</CWF_Ability_LaunchEMPShell.label>
+  <CWF_Ability_LaunchEMPShell.description>Выстреливает снарядом, испускающим электромагнитный импульс и оглушающим механические цели.</CWF_Ability_LaunchEMPShell.description>
+
+  <CWF_Ability_LaunchSmokeShell.label>дымовой снаряд</CWF_Ability_LaunchSmokeShell.label>
+  <CWF_Ability_LaunchSmokeShell.description>Выстреливает дымовым снарядом, скрывающим от выстрелов и мешающим турелям захватывать цели.</CWF_Ability_LaunchSmokeShell.description>
+
+  <CWF_Ability_LaunchIncendiaryShell.label>зажигательный снаряд</CWF_Ability_LaunchIncendiaryShell.label>
+  <CWF_Ability_LaunchIncendiaryShell.description>Выстреливает снарядом, взрывающимся при попадании и поджигающим все вокруг.</CWF_Ability_LaunchIncendiaryShell.description>
+</LanguageData>
