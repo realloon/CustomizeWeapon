@@ -44,9 +44,7 @@ public static class Postfix_ThingDef_SpecialDisplayStats {
         if (verb is { showBurstShotStats: true, burstShotCount: > 1 }) {
             resultList.RemoveAll(entry => entry.DisplayPriorityWithinCategory == 5391);
             var baseBurstCount = (float)verb.burstShotCount;
-            var burstCountMultiplier = comp.Traits
-                .Aggregate(1f, (current, trait) => current * trait.burstShotCountMultiplier);
-            var finalBurstCount = baseBurstCount * burstCountMultiplier;
+            var finalBurstCount = baseBurstCount * comp.BurstShotCountMultiplier;
 
             var burstCountSb = new StringBuilder("Stat_Thing_Weapon_BurstShotFireRate_Desc".Translate());
             burstCountSb.AppendLine().AppendLine();
@@ -61,9 +59,7 @@ public static class Postfix_ThingDef_SpecialDisplayStats {
 
             resultList.RemoveAll(entry => entry.DisplayPriorityWithinCategory == 5395);
             var baseTicksBetweenShots = (float)verb.ticksBetweenBurstShots;
-            var burstSpeedMultiplier = comp.Traits
-                .Aggregate(1f, (current, trait) => current * trait.burstShotSpeedMultiplier);
-            var finalTicksBetweenShots = baseTicksBetweenShots / burstSpeedMultiplier;
+            var finalTicksBetweenShots = baseTicksBetweenShots / comp.BurstShotSpeedMultiplier;
             var finalFireRate = 60f / (finalTicksBetweenShots / 60f);
 
             var fireRateSb = new StringBuilder("Stat_Thing_Weapon_BurstShotFireRate_Desc".Translate());
@@ -86,8 +82,7 @@ public static class Postfix_ThingDef_SpecialDisplayStats {
         resultList.RemoveAll(entry => entry.DisplayPriorityWithinCategory == 5402);
 
         var baseStoppingPower = stoppingPowerStat.Value;
-        var additionalStoppingPower = comp.Traits.Sum(t => t.additionalStoppingPower);
-        var finalStoppingPower = baseStoppingPower + additionalStoppingPower;
+        var finalStoppingPower = baseStoppingPower + comp.ProjectileStoppingPowerOffset;
 
         var stoppingPowerSb = new StringBuilder("StoppingPowerExplanation".Translate());
         stoppingPowerSb.AppendLine().AppendLine();

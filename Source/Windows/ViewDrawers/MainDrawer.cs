@@ -8,6 +8,9 @@ public class MainDrawer(ModificationSession session, Action<PartDef, WeaponTrait
     private const float SlotSize = 56f;
     private const float SlotPadding = 12f;
 
+    private IReadOnlyCollection<PartDef>? _cachedAvailableParts;
+    private readonly PartDef[][] _partsByGroup = new PartDef[(int)PartGroup.Right + 1][];
+
     public void Draw(Rect rect) {
         // define gird row Height
         const float topRowHeight = SlotSize + SlotPadding;
@@ -33,6 +36,8 @@ public class MainDrawer(ModificationSession session, Action<PartDef, WeaponTrait
 
         WeaponPreviewDrawer.Draw(middleCenterRect, session.PreviewWeapon);
 
+        EnsurePartGroupsCached();
+
         DrawPartGroup(topCenterRect, PartGroup.Top, horizontal: true);
         DrawPartGroup(bottomCenterRect, PartGroup.Bottom, horizontal: true);
         DrawPartGroup(middleLeftRect, PartGroup.Left, horizontal: false);
@@ -40,12 +45,23 @@ public class MainDrawer(ModificationSession session, Action<PartDef, WeaponTrait
     }
 
     // === Helper ===
+    private void EnsurePartGroupsCached() {
+        var availableParts = session.AvailableParts;
+        if (ReferenceEquals(_cachedAvailableParts, availableParts)) return;
+
+        _cachedAvailableParts = availableParts;
+        for (var groupIndex = 0; groupIndex < _partsByGroup.Length; groupIndex++) {
+            var group = (PartGroup)groupIndex;
+            _partsByGroup[groupIndex] = availableParts
+                .Where(p => p.group == group)
+                .OrderBy(p => p.order)
+                .ToArray();
+        }
+    }
+
     private void DrawPartGroup(Rect container, PartGroup group, bool horizontal) {
-        var groupParts = session.AvailableParts
-            .Where(p => p.group == group)
-            .OrderBy(p => p.order)
-            .ToList();
-        var count = groupParts.Count;
+        var groupParts = _partsByGroup[(int)group];
+        var count = groupParts.Length;
         if (count == 0) return;
 
         const float step = SlotSize + SlotPadding;
@@ -71,9 +87,9 @@ public class MainDrawer(ModificationSession session, Action<PartDef, WeaponTrait
         if (installedTrait != null) {
             Widgets.DrawOptionBackground(rect, isHovered);
 
-            var moduleGraphicData = GetSlotGraphicData(part, installedTrait, out var isFallback);
-            if (moduleGraphicData != null) {
-                DrawModuleTexture(rect, moduleGraphicData, !isFallback);
+            var texturePath = GetSlotTexturePath(part, installedTrait, out var isFallback);
+            if (!string.IsNullOrEmpty(texturePath)) {
+                DrawModuleTexture(rect, texturePath, !isFallback);
             } else {
                 using (UIKit.Style(GameFont.Tiny, anchor: TextAnchor.MiddleCenter)) {
                     Widgets.Label(rect, installedTrait.LabelCap);
@@ -97,14 +113,14 @@ public class MainDrawer(ModificationSession session, Action<PartDef, WeaponTrait
         if (clicked) onSlotClick.Invoke(part, installedTrait);
     }
 
-    private ModuleGraphicData? GetSlotGraphicData(PartDef part, WeaponTraitDef installedTrait, out bool isFallback) {
+    private string? GetSlotTexturePath(PartDef part, WeaponTraitDef installedTrait, out bool isFallback) {
         isFallback = false;
 
         var moduleGraphicData = session.PreviewWeapon.TryGetComp<CompDynamicGraphic>()
             ?.GetGraphicDataFor(installedTrait);
 
         if (moduleGraphicData != null && !moduleGraphicData.texturePath.NullOrEmpty()) {
-            return moduleGraphicData;
+            return moduleGraphicData.texturePath;
         }
 
         if (part.fallbackTexturePath.NullOrEmpty()) {
@@ -112,15 +128,11 @@ public class MainDrawer(ModificationSession session, Action<PartDef, WeaponTrait
         }
 
         isFallback = true;
-        return new ModuleGraphicData {
-            texturePath = part.fallbackTexturePath
-        };
+        return part.fallbackTexturePath;
     }
 
-    private static void DrawModuleTexture(Rect rect, ModuleGraphicData moduleGraphicData, bool drawOutline) {
-        if (moduleGraphicData.texturePath.NullOrEmpty()) return;
-
-        var mainTexture = ContentFinder<Texture2D>.Get(moduleGraphicData.texturePath);
+    private static void DrawModuleTexture(Rect rect, string texturePath, bool drawOutline) {
+        var mainTexture = ContentFinder<Texture2D>.Get(texturePath);
         if (mainTexture == null) return;
 
         if (drawOutline) {

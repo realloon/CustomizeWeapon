@@ -1,3 +1,4 @@
+using CWF.Extensions;
 using JetBrains.Annotations;
 
 // ReSharper disable InconsistentNaming
@@ -15,6 +16,6 @@ public class WeaponMatcher {
     public bool IsMatch(ThingDef weaponDef) {
         if (weaponDefs.Contains(weaponDef)) return true;
 
-        return weaponDef.weaponTags != null && weaponTags.Any(weaponDef.weaponTags.Contains);
+        return weaponDef.weaponTags != null && weaponTags.HasAnyTag(weaponDef.weaponTags);
     }
 }

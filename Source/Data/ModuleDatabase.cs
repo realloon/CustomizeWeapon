@@ -1,15 +1,19 @@
+using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using CWF.Extensions;
 
 namespace CWF;
 
 public static class ModuleDatabase {
-    private static readonly Dictionary<WeaponTraitDef, PartDef> TraitToPart = new();
-    private static readonly Dictionary<WeaponTraitDef, ThingDef> TraitToModule = new();
+    private static FrozenDictionary<WeaponTraitDef, PartDef> _traitToPart = FrozenDictionary<WeaponTraitDef, PartDef>.Empty;
+    private static FrozenDictionary<WeaponTraitDef, ThingDef> _traitToModule = FrozenDictionary<WeaponTraitDef, ThingDef>.Empty;
 
-    public static IEnumerable<ThingDef> AllModuleDefs => TraitToModule.Values;
+    public static IEnumerable<ThingDef> AllModuleDefs => _traitToModule.Values;
 
     internal static void BuildCacheAndInject() {
+        var traitToPart = new Dictionary<WeaponTraitDef, PartDef>();
+        var traitToModule = new Dictionary<WeaponTraitDef, ThingDef>();
         var weaponsByTag = new Dictionary<string, List<ThingDef>>();
 
         foreach (var thingDef in DefDatabase<ThingDef>.AllDefs) {
@@ -17,8 +21,9 @@ public static class ModuleDatabase {
             if (thingDef.IsWeapon && !thingDef.weaponTags.NullOrEmpty() && thingDef.race == null &&
                 !thingDef.IsCorpse) {
                 foreach (var tag in thingDef.weaponTags) {
-                    weaponsByTag.TryAdd(tag, []);
-                    weaponsByTag[tag].Add(thingDef);
+                    ref var weapons = ref CollectionsMarshal.GetValueRefOrAddDefault(weaponsByTag, tag, out var exists);
+                    if (!exists) weapons = [];
+                    weapons!.Add(thingDef);
                 }
             }
 
@@ -32,17 +37,20 @@ public static class ModuleDatabase {
             }
 
             // fill trait caches
-            if (TraitToPart.ContainsKey(ext.weaponTraitDef)) {
+            if (traitToPart.ContainsKey(ext.weaponTraitDef)) {
                 Log.Warning(
                     $"[CWF] Cache building warning: WeaponTraitDef '{ext.weaponTraitDef.defName}' is defined by multiple TraitModules. " +
                     $"The one in '{thingDef.defName}' will overwrite previous entries. This may cause unpredictable behavior when uninstalling parts.");
             }
 
-            TraitToPart[ext.weaponTraitDef] = ext.part;
-            TraitToModule[ext.weaponTraitDef] = thingDef;
+            traitToPart[ext.weaponTraitDef] = ext.part;
+            traitToModule[ext.weaponTraitDef] = thingDef;
         }
 
-        foreach (var (traitDef, moduleDef) in TraitToModule) {
+        _traitToPart = traitToPart.ToFrozenDictionary();
+        _traitToModule = traitToModule.ToFrozenDictionary();
+
+        foreach (var (traitDef, moduleDef) in _traitToModule) {
             // inject description
             moduleDef.description = traitDef.description;
 
@@ -58,10 +66,10 @@ public static class ModuleDatabase {
 
     extension(WeaponTraitDef traitDef) {
         internal bool TryGetPart([NotNullWhen(true)] out PartDef? part) =>
-            TraitToPart.TryGetValue(traitDef, out part);
+            _traitToPart.TryGetValue(traitDef, out part);
 
         internal bool TryGetModuleDef([NotNullWhen(true)] out ThingDef? moduleDef) =>
-            TraitToModule.TryGetValue(traitDef, out moduleDef);
+            _traitToModule.TryGetValue(traitDef, out moduleDef);
     }
 
     private static IEnumerable<ThingDef> GetCompatibleWeaponDefsFor(ThingDef moduleDef,

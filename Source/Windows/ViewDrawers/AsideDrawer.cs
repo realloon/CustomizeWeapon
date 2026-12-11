@@ -181,7 +181,12 @@ public class AsideDrawer(SpecDatabase specDatabase) {
                 if (Mathf.Approximately(value, neutral)) continue;
 
                 var text = part.ExplanationPart(req)?.Trim();
-                if (!string.IsNullOrEmpty(text)) sb.AppendLine(text.Split('\n')[0].TrimEnd('\r'));
+                if (string.IsNullOrEmpty(text)) continue;
+
+                var firstLine = text.AsSpan();
+                var newlineIndex = firstLine.IndexOf('\n');
+                if (newlineIndex >= 0) firstLine = firstLine[..newlineIndex];
+                sb.Append(firstLine.TrimEnd('\r')).AppendLine();
             }
         }
 

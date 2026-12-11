@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
 using JetBrains.Annotations;
 
 // ReSharper disable InconsistentNaming
@@ -17,8 +19,8 @@ public class AdapterDef : Def {
     [UsedImplicitly]
     public readonly List<AdapterModuleGraphicOverride> moduleGraphicOverrides = [];
 
-    private static readonly Dictionary<ThingDef, Dictionary<ThingDef, ModuleGraphicData>>
-        ModuleOverridesByWeapon = new();
+    private static FrozenDictionary<(ThingDef Weapon, ThingDef Module), ModuleGraphicData> _moduleOverrides =
+        FrozenDictionary<(ThingDef, ThingDef), ModuleGraphicData>.Empty;
 
     public override IEnumerable<string> ConfigErrors() {
         foreach (var item in base.ConfigErrors()) {
@@ -51,7 +53,7 @@ public class AdapterDef : Def {
 
     internal static void Inject() {
         var allAdapters = DefDatabase<AdapterDef>.AllDefs;
-        ModuleOverridesByWeapon.Clear();
+        var moduleOverrides = new Dictionary<(ThingDef, ThingDef), ModuleGraphicData>();
 
         foreach (var adapter in allAdapters) {
             var weaponDef = DefDatabase<ThingDef>.GetNamed(adapter.defName, false);
@@ -67,22 +69,21 @@ public class AdapterDef : Def {
                 continue;
             }
 
-            AdaptWeapon(weaponDef, adapter);
+            AdaptWeapon(weaponDef, adapter, moduleOverrides);
         }
+
+        _moduleOverrides = moduleOverrides.ToFrozenDictionary();
     }
 
     internal static bool TryGetModuleGraphicOverride(ThingDef weaponDef, ThingDef moduleDef,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)]
-        out ModuleGraphicData? graphicData) {
-        graphicData = null;
-
-        return ModuleOverridesByWeapon.TryGetValue(weaponDef, out var overridesByModule)
-               && overridesByModule.TryGetValue(moduleDef, out graphicData);
-    }
+        [NotNullWhen(true)]
+        out ModuleGraphicData? graphicData) =>
+        _moduleOverrides.TryGetValue((weaponDef, moduleDef), out graphicData);
 
     #region Helper
 
-    private static void AdaptWeapon(ThingDef weaponDef, AdapterDef adapter) {
+    private static void AdaptWeapon(ThingDef weaponDef, AdapterDef adapter,
+        Dictionary<(ThingDef, ThingDef), ModuleGraphicData> moduleOverrides) {
         // === graphicData ===
         if (adapter.graphicData != null) {
             weaponDef.graphicData.texPath = adapter.graphicData.texPath;
@@ -109,7 +110,7 @@ public class AdapterDef : Def {
             TryAddComp(weaponDef, compToAdd);
         }
 
-        RegisterModuleGraphicOverrides(weaponDef, adapter);
+        RegisterModuleGraphicOverrides(weaponDef, adapter, moduleOverrides);
     }
 
     private static void TryAddComp(ThingDef weaponDef, CompProperties newComp) {
@@ -118,25 +119,20 @@ public class AdapterDef : Def {
         }
     }
 
-    private static void RegisterModuleGraphicOverrides(ThingDef weaponDef, AdapterDef adapter) {
-        if (adapter.moduleGraphicOverrides.Count == 0) return;
-
-        if (!ModuleOverridesByWeapon.TryGetValue(weaponDef, out var overridesByModule)) {
-            overridesByModule = new Dictionary<ThingDef, ModuleGraphicData>();
-            ModuleOverridesByWeapon[weaponDef] = overridesByModule;
-        }
-
+    private static void RegisterModuleGraphicOverrides(ThingDef weaponDef, AdapterDef adapter,
+        Dictionary<(ThingDef, ThingDef), ModuleGraphicData> moduleOverrides) {
         foreach (var moduleGraphicOverride in adapter.moduleGraphicOverrides) {
             if (moduleGraphicOverride.moduleDef == null || moduleGraphicOverride.graphicData == null) {
                 continue;
             }
 
-            if (overridesByModule.ContainsKey(moduleGraphicOverride.moduleDef)) {
+            var key = (weaponDef, moduleGraphicOverride.moduleDef);
+            if (moduleOverrides.ContainsKey(key)) {
                 Log.Warning(
                     $"[CWF] AdapterDef '{adapter.defName}' defines duplicate module graphic override for '{moduleGraphicOverride.moduleDef.defName}'. The last one wins.");
             }
 
-            overridesByModule[moduleGraphicOverride.moduleDef] = moduleGraphicOverride.graphicData;
+            moduleOverrides[key] = moduleGraphicOverride.graphicData;
         }
     }
 

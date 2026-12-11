@@ -13,6 +13,6 @@ public static class Infix_Verb_BurstShotCount {
     public static void Prefix(ref float __0, [HarmonyOuter] Verb __instance) {
         if (__instance.EquipmentSource?.TryGetComp<CompDynamicTraits>() is not { } comp) return;
 
-        __0 = comp.Traits.Aggregate(__0, (current, trait) => current * trait.burstShotCountMultiplier);
+        __0 *= comp.BurstShotCountMultiplier;
     }
 }

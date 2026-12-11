@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using CWF.Extensions;
@@ -223,13 +225,12 @@ public class CompDynamicGraphic : ThingComp {
     }
 
     public static Texture2D? GetModuleOutline(Texture2D source) {
-        if (ModuleOutlines.TryGetValue(source, out var cached)) {
-            return cached;
+        ref var cached = ref CollectionsMarshal.GetValueRefOrAddDefault(ModuleOutlines, source, out var exists);
+        if (!exists) {
+            cached = BuildModuleOutline(source);
         }
 
-        var outline = BuildModuleOutline(source);
-        ModuleOutlines[source] = outline;
-        return outline;
+        return cached;
     }
 
     #region Helper
@@ -471,9 +472,10 @@ public class CompDynamicGraphic : ThingComp {
     }
 
     private static void EnsureDyeMask(Texture2D source) {
-        if (DyeMasks.ContainsKey(source)) return;
-
-        DyeMasks[source] = BuildDyeMask(source);
+        ref var cached = ref CollectionsMarshal.GetValueRefOrAddDefault(DyeMasks, source, out var exists);
+        if (!exists) {
+            cached = BuildDyeMask(source);
+        }
     }
 
     // Mod textures are loaded with makeNoLongerReadable, so grab a temporary CPU
@@ -489,132 +491,170 @@ public class CompDynamicGraphic : ThingComp {
 
     private static Texture2D? BuildDyeMask(Texture2D source) {
         var pixels = ReadPixels(source);
-        var maskPixels = new Color32[pixels.Length];
-        var dyeable = new bool[pixels.Length];
-        var hasDyePixels = false;
+        var pixelCount = pixels.Length;
+        var dyeableBuffer = ArrayPool<bool>.Shared.Rent(pixelCount);
 
-        for (var i = 0; i < pixels.Length; i++) {
-            var pixel = pixels[i];
-            var isDyeable = pixel is { a: > 0, r: >= DyeMinChannel, g: >= DyeMinChannel, b: >= DyeMinChannel };
+        try {
+            var dyeable = dyeableBuffer.AsSpan(0, pixelCount);
+            var hasDyePixels = false;
 
-            // Keep the source RGB on every pixel so bilinear filtering of the mask
-            // fades smoothly at the boundary; the alpha channel is the actual mask.
-            maskPixels[i] = new Color32(pixel.r, pixel.g, pixel.b, 0);
-            if (!isDyeable) continue;
+            for (var i = 0; i < pixelCount; i++) {
+                var pixel = pixels[i];
+                var isDyeable = pixel is { a: > 0, r: >= DyeMinChannel, g: >= DyeMinChannel, b: >= DyeMinChannel };
 
-            dyeable[i] = true;
-            hasDyePixels = true;
-        }
+                // Keep the source RGB on every pixel so bilinear filtering of the mask
+                // fades smoothly at the boundary; the alpha channel is the actual mask.
+                pixels[i] = new Color32(pixel.r, pixel.g, pixel.b, 0);
+                dyeable[i] = isDyeable;
+                if (isDyeable) hasDyePixels = true;
+            }
 
-        if (!hasDyePixels) return null;
+            if (!hasDyePixels) return null;
 
-        // Expand the mask by one pixel. Hard dark/white borders (and texture
-        // compression) otherwise leave a one-pixel un-dyed line at the edge.
-        var width = source.width;
-        var height = source.height;
-        for (var y = 0; y < height; y++) {
-            for (var x = 0; x < width; x++) {
-                if (!dyeable[y * width + x]) continue;
+            // Expand the mask by one pixel. Hard dark/white borders (and texture
+            // compression) otherwise leave a one-pixel un-dyed line at the edge.
+            var width = source.width;
+            var height = source.height;
+            for (var y = 0; y < height; y++) {
+                for (var x = 0; x < width; x++) {
+                    if (!dyeable[y * width + x]) continue;
 
-                for (var dy = -1; dy <= 1; dy++) {
-                    var ny = y + dy;
-                    if (ny < 0 || ny >= height) continue;
+                    for (var dy = -1; dy <= 1; dy++) {
+                        var ny = y + dy;
+                        if (ny < 0 || ny >= height) continue;
 
-                    for (var dx = -1; dx <= 1; dx++) {
-                        var nx = x + dx;
-                        if (nx < 0 || nx >= width) continue;
+                        for (var dx = -1; dx <= 1; dx++) {
+                            var nx = x + dx;
+                            if (nx < 0 || nx >= width) continue;
 
-                        maskPixels[ny * width + nx].a = 255;
+                            pixels[ny * width + nx].a = 255;
+                        }
                     }
                 }
             }
-        }
 
-        return CreateTexture(source, maskPixels, "_dyeMask");
+            return CreateTexture(source, pixels, "_dyeMask");
+        } finally {
+            ArrayPool<bool>.Shared.Return(dyeableBuffer);
+        }
     }
 
     private static void ApplyCompositeOutline(Texture2D texture, float bakeScale) {
         var width = texture.width;
         var height = texture.height;
         var pixels = texture.GetPixels32();
-        var opaque = new bool[pixels.Length];
+        var pixelCount = pixels.Length;
+        var opaqueBuffer = ArrayPool<bool>.Shared.Rent(pixelCount);
+        var squaredDistanceBuffer = ArrayPool<float>.Shared.Rent(pixelCount);
 
-        for (var i = 0; i < pixels.Length; i++) {
-            opaque[i] = pixels[i].a > 0;
-        }
-
-        var outlineWidth = OutlineWidth * bakeScale;
-        var squaredDistance = SquaredDistanceTransform(opaque, width, height);
-
-        for (var i = 0; i < pixels.Length; i++) {
-            var a = pixels[i].a / 255f;
-            var distance = Mathf.Sqrt(squaredDistance[i]);
-            var outlineAlpha = Mathf.Clamp01(outlineWidth + 0.5f - distance);
-            var finalAlpha = a + outlineAlpha * (1f - a);
-
-            if (finalAlpha <= 0f) {
-                pixels[i] = default;
-                continue;
+        try {
+            var opaque = opaqueBuffer.AsSpan(0, pixelCount);
+            for (var i = 0; i < pixelCount; i++) {
+                opaque[i] = pixels[i].a > 0;
             }
 
-            var scale = a / finalAlpha;
-            pixels[i] = new Color32(
-                (byte)Mathf.Clamp(pixels[i].r * scale, 0f, 255f),
-                (byte)Mathf.Clamp(pixels[i].g * scale, 0f, 255f),
-                (byte)Mathf.Clamp(pixels[i].b * scale, 0f, 255f),
-                (byte)Mathf.Clamp(finalAlpha * 255f, 0f, 255f)
-            );
-        }
+            var outlineWidth = OutlineWidth * bakeScale;
+            var squaredDistance = squaredDistanceBuffer.AsSpan(0, pixelCount);
+            SquaredDistanceTransform(opaque, width, height, squaredDistance);
 
-        texture.SetPixels32(pixels);
-        texture.Apply(true, true);
+            for (var i = 0; i < pixelCount; i++) {
+                var a = pixels[i].a / 255f;
+                var distance = Mathf.Sqrt(squaredDistance[i]);
+                var outlineAlpha = Mathf.Clamp01(outlineWidth + 0.5f - distance);
+                var finalAlpha = a + outlineAlpha * (1f - a);
+
+                if (finalAlpha <= 0f) {
+                    pixels[i] = default;
+                    continue;
+                }
+
+                var scale = a / finalAlpha;
+                pixels[i] = new Color32(
+                    (byte)Mathf.Clamp(pixels[i].r * scale, 0f, 255f),
+                    (byte)Mathf.Clamp(pixels[i].g * scale, 0f, 255f),
+                    (byte)Mathf.Clamp(pixels[i].b * scale, 0f, 255f),
+                    (byte)Mathf.Clamp(finalAlpha * 255f, 0f, 255f)
+                );
+            }
+
+            texture.SetPixels32(pixels);
+            texture.Apply(true, true);
+        } finally {
+            ArrayPool<float>.Shared.Return(squaredDistanceBuffer);
+            ArrayPool<bool>.Shared.Return(opaqueBuffer);
+        }
     }
 
     private static Texture2D? BuildModuleOutline(Texture2D source) {
         var pixels = ReadPixels(source);
-        var opaque = new bool[pixels.Length];
-        var hasOpaque = false;
-        for (var i = 0; i < pixels.Length; i++) {
-            opaque[i] = pixels[i].a > 0;
-            if (opaque[i]) hasOpaque = true;
+        var pixelCount = pixels.Length;
+        var opaqueBuffer = ArrayPool<bool>.Shared.Rent(pixelCount);
+        var squaredDistanceBuffer = ArrayPool<float>.Shared.Rent(pixelCount);
+
+        try {
+            var opaque = opaqueBuffer.AsSpan(0, pixelCount);
+            var hasOpaque = false;
+            for (var i = 0; i < pixelCount; i++) {
+                var isOpaque = pixels[i].a > 0;
+                opaque[i] = isOpaque;
+                if (isOpaque) hasOpaque = true;
+            }
+
+            if (!hasOpaque) return null;
+
+            var squaredDistance = squaredDistanceBuffer.AsSpan(0, pixelCount);
+            SquaredDistanceTransform(opaque, source.width, source.height, squaredDistance);
+
+            for (var i = 0; i < pixelCount; i++) {
+                var distance = Mathf.Sqrt(squaredDistance[i]);
+                var outlineAlpha = Mathf.Clamp01(OutlineWidth + 0.5f - distance);
+                pixels[i] = new Color32(0, 0, 0, (byte)Mathf.Clamp(outlineAlpha * 255f, 0f, 255f));
+            }
+
+            return CreateTexture(source, pixels, "_slotOutline");
+        } finally {
+            ArrayPool<float>.Shared.Return(squaredDistanceBuffer);
+            ArrayPool<bool>.Shared.Return(opaqueBuffer);
         }
-
-        if (!hasOpaque) return null;
-
-        var squaredDistance = SquaredDistanceTransform(opaque, source.width, source.height);
-        var outlinePixels = new Color32[pixels.Length];
-        for (var i = 0; i < pixels.Length; i++) {
-            var distance = Mathf.Sqrt(squaredDistance[i]);
-            var outlineAlpha = Mathf.Clamp01(OutlineWidth + 0.5f - distance);
-            outlinePixels[i] = new Color32(0, 0, 0, (byte)Mathf.Clamp(outlineAlpha * 255f, 0f, 255f));
-        }
-
-        return CreateTexture(source, outlinePixels, "_slotOutline");
     }
 
-    private static float[] SquaredDistanceTransform(bool[] mask, int width, int height) {
-        var f = new float[width * height];
-        var d = new float[width * height];
-        var v = new int[Mathf.Max(width, height)];
-        var z = new float[Mathf.Max(width, height) + 1];
+    private static void SquaredDistanceTransform(ReadOnlySpan<bool> mask, int width, int height, Span<float> result) {
+        const int stackScratchLimit = 1024;
+        var pixelCount = width * height;
+        var maxDim = Mathf.Max(width, height);
+        var dBuffer = ArrayPool<float>.Shared.Rent(pixelCount);
+        int[]? vBuffer = null;
+        float[]? zBuffer = null;
 
-        for (var i = 0; i < f.Length; i++) {
-            f[i] = mask[i] ? 0f : 1e20f;
+        try {
+            var d = dBuffer.AsSpan(0, pixelCount);
+            var v = maxDim <= stackScratchLimit
+                ? stackalloc int[maxDim]
+                : (vBuffer = ArrayPool<int>.Shared.Rent(maxDim)).AsSpan(0, maxDim);
+            var z = maxDim <= stackScratchLimit
+                ? stackalloc float[maxDim + 1]
+                : (zBuffer = ArrayPool<float>.Shared.Rent(maxDim + 1)).AsSpan(0, maxDim + 1);
+
+            for (var i = 0; i < pixelCount; i++) {
+                result[i] = mask[i] ? 0f : 1e20f;
+            }
+
+            for (var y = 0; y < height; y++) {
+                DistanceTransform1D(result, y * width, 1, width, d, v, z);
+            }
+
+            for (var x = 0; x < width; x++) {
+                DistanceTransform1D(d, x, width, height, result, v, z);
+            }
+        } finally {
+            if (zBuffer != null) ArrayPool<float>.Shared.Return(zBuffer);
+            if (vBuffer != null) ArrayPool<int>.Shared.Return(vBuffer);
+            ArrayPool<float>.Shared.Return(dBuffer);
         }
-
-        for (var y = 0; y < height; y++) {
-            DistanceTransform1D(f, y * width, 1, width, d, v, z);
-        }
-
-        for (var x = 0; x < width; x++) {
-            DistanceTransform1D(d, x, width, height, f, v, z);
-        }
-
-        return f;
     }
 
-    private static void DistanceTransform1D(float[] f, int start, int stride, int count, float[] d, int[] v,
-        float[] z) {
+    private static void DistanceTransform1D(ReadOnlySpan<float> f, int start, int stride, int count, Span<float> d,
+        Span<int> v, Span<float> z) {
         var k = 0;
         v[0] = 0;
         z[0] = float.NegativeInfinity;

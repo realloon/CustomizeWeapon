@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using HarmonyLib;
 using UnityEngine;
@@ -32,6 +33,12 @@ public class CompDynamicTraits : ThingComp {
     private CompProperties_DynamicTraits Props => (CompProperties_DynamicTraits)props;
 
     public IReadOnlyCollection<WeaponTraitDef> Traits => _installedTraits.Values;
+
+    internal float BurstShotCountMultiplier { get; private set; } = 1f;
+
+    internal float BurstShotSpeedMultiplier { get; private set; } = 1f;
+
+    internal float ProjectileStoppingPowerOffset => _projectileStoppingPowerOffset;
 
     public void InstallTrait(PartDef part, WeaponTraitDef traitDef) {
         if (!_installedTraits.TryAdd(part, traitDef)) {
@@ -380,8 +387,15 @@ public class CompDynamicTraits : ThingComp {
         _projectileDamageOverride = null;
         _projectileStoppingPowerOffset = 0f;
         _projectileExtraDamages.Clear();
+        var burstShotCountMultiplier = 1f;
+        var burstShotSpeedMultiplier = 1f;
 
         foreach (var trait in _installedTraits.Values) {
+            burstShotCountMultiplier *= trait.burstShotCountMultiplier;
+            if (trait.burstShotSpeedMultiplier != 0f) {
+                burstShotSpeedMultiplier *= trait.burstShotSpeedMultiplier;
+            }
+
             if (trait.damageDefOverride != null) {
                 _projectileDamageOverride = trait.damageDefOverride;
             }
@@ -394,6 +408,9 @@ public class CompDynamicTraits : ThingComp {
                 _projectileStoppingPowerOffset += trait.additionalStoppingPower;
             }
         }
+
+        BurstShotCountMultiplier = burstShotCountMultiplier;
+        BurstShotSpeedMultiplier = burstShotSpeedMultiplier;
     }
 
     private void RebuildEquippedOffsets() {
@@ -405,8 +422,7 @@ public class CompDynamicTraits : ThingComp {
             foreach (var modifier in trait.equippedStatOffsets) {
                 if (modifier.stat == null || modifier.value == 0f) continue;
 
-                _equippedOffsets.TryGetValue(modifier.stat, out var current);
-                _equippedOffsets[modifier.stat] = current + modifier.value;
+                CollectionsMarshal.GetValueRefOrAddDefault(_equippedOffsets, modifier.stat, out _) += modifier.value;
             }
         }
     }

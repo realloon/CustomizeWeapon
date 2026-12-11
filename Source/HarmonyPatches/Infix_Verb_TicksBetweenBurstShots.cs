@@ -13,8 +13,6 @@ public static class Infix_Verb_TicksBetweenBurstShots {
     public static void Prefix(ref float __0, [HarmonyOuter] Verb __instance) {
         if (__instance.EquipmentSource?.TryGetComp<CompDynamicTraits>() is not { } comp) return;
 
-        __0 = comp.Traits
-            .Where(trait => trait.burstShotSpeedMultiplier != 0f)
-            .Aggregate(__0, (current, trait) => current / trait.burstShotSpeedMultiplier);
+        __0 /= comp.BurstShotSpeedMultiplier;
     }
 }

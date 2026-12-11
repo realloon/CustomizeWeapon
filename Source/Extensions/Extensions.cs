@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine;
 
@@ -10,10 +11,10 @@ internal static class Extensions {
             var weaponTags = weaponDef.weaponTags;
 
             if (ext.excludeWeaponDefs.Contains(weaponDef)) return false;
-            if (weaponTags != null && ext.excludeWeaponTags.Any(weaponTags.Contains)) return false;
+            if (weaponTags != null && ext.excludeWeaponTags.HasAnyTag(weaponTags)) return false;
 
             if (ext.requiredWeaponDefs.Contains(weaponDef)) return true;
-            if (weaponTags != null && ext.requiredWeaponTags.Any(weaponTags.Contains)) return true;
+            if (weaponTags != null && ext.requiredWeaponTags.HasAnyTag(weaponTags)) return true;
 
             return ext.requiredWeaponDefs.Count == 0 && ext.requiredWeaponTags.Count == 0;
         }
@@ -53,6 +54,17 @@ internal static class Extensions {
             AppendStatModifiers(sb, traitDef.equippedStatOffsets, ToStringNumberSense.Offset);
 
             return sb.ToString();
+        }
+    }
+
+    extension(List<string> candidateTags) {
+        internal bool HasAnyTag(List<string> targetTags) {
+            var targets = CollectionsMarshal.AsSpan(targetTags);
+            foreach (var tag in CollectionsMarshal.AsSpan(candidateTags)) {
+                if (targets.Contains(tag)) return true;
+            }
+
+            return false;
         }
     }
 
