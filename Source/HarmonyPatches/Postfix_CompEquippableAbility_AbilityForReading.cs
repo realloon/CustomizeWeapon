@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 using HarmonyLib;
 
@@ -7,8 +8,8 @@ namespace CWF.HarmonyPatches;
 
 [HarmonyPatch(typeof(CompEquippableAbility), nameof(CompEquippableAbility.AbilityForReading), MethodType.Getter)]
 public static class Postfix_CompEquippableAbility_AbilityForReading {
-    private static readonly AccessTools.FieldRef<CompEquippableAbility, Ability?> AbilityRef =
-        AccessTools.FieldRefAccess<CompEquippableAbility, Ability?>("ability");
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "ability")]
+    private static extern ref Ability? AbilityField(CompEquippableAbility comp);
 
     [UsedImplicitly]
     public static void Postfix(CompEquippableAbility __instance, ref Ability? __result) {
@@ -17,7 +18,7 @@ public static class Postfix_CompEquippableAbility_AbilityForReading {
 
         if (__result == null || __result.def == expectedAbilityDef) return;
 
-        AbilityRef(__instance) = null;
+        AbilityField(__instance) = null;
         __result = __instance.AbilityForReading;
     }
 }

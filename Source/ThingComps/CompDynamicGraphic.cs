@@ -14,8 +14,8 @@ public class CompDynamicGraphic : ThingComp {
     private const float MaxMapBakeBaseSize = 256f; // cap map item and gizmo base resolution
 
     private static Camera? _bakeCamera;
-    private static IReadOnlyList<Quad> _quads = [];
-    private static readonly Dictionary<(Texture2D, Color), Material> Materials = [];
+    private static Material? _bakeMaterial;
+    private static readonly List<Quad> BakeQuads = [];
     private static readonly Dictionary<Texture2D, Texture2D?> DyeMasks = [];
     private static readonly Dictionary<Texture2D, Texture2D?> ModuleOutlines = [];
     private static readonly Dictionary<BakedCompositeKey, BakedCompositeEntry> BakedCompositeCache = [];
@@ -29,13 +29,15 @@ public class CompDynamicGraphic : ThingComp {
 
     private readonly record struct Quad(Texture2D Texture, Color Tint, int X, int Y, int Width, int Height);
 
-    private readonly record struct TextureLayer(Texture2D Texture, Placement Placement, int SortOrder, Color Tint);
+    private readonly record struct TextureLayer(Texture2D Texture, Placement Placement, Color Tint);
 
     private readonly record struct Placement(Vector2 Offset, float Scale, int Width, int Height);
 
     private readonly record struct Canvas(int Width, int Height, float ShiftX, float ShiftY) {
         internal float BottomUpShiftY(int fallbackHeight) => Height - fallbackHeight - ShiftY;
     }
+
+    private readonly record struct PixelBounds(int MinX, int MinY, int MaxX, int MaxY);
 
     private readonly struct BakedCompositeKey : IEquatable<BakedCompositeKey> {
         private readonly ThingDef _weaponDef;
@@ -98,7 +100,8 @@ public class CompDynamicGraphic : ThingComp {
             };
         }
 
-        public override void TryInsertIntoAtlas(TextureAtlasGroup groupKey) { }
+        public override void TryInsertIntoAtlas(TextureAtlasGroup groupKey) {
+        }
 
         internal void ReleaseMaterial() {
             if (mat == null) return;
@@ -143,6 +146,7 @@ public class CompDynamicGraphic : ThingComp {
 
     public Graphic GetDynamicGraphic() {
         if (!UsesDynamicComposite) {
+            ReleaseCachedEntry();
             return parent.Graphic;
         }
 
@@ -160,6 +164,7 @@ public class CompDynamicGraphic : ThingComp {
 
     public Texture? GetUiIconTexture() {
         if (!UsesDynamicComposite) {
+            ReleaseCachedEntry();
             return null;
         }
 
@@ -173,9 +178,11 @@ public class CompDynamicGraphic : ThingComp {
     }
 
     public static void Notify_ThingGraphicDirty(Thing thing) {
-        if (thing.Map != null) { // ground graphic dirty
+        if (thing.Map != null) {
+            // ground graphic dirty
             thing.Map.mapDrawer.MapMeshDirty(thing.Position, MapMeshFlagDefOf.Things);
-        } else if (thing.ParentHolder is Pawn_EquipmentTracker equipmentTracker) { // equipment graphic dirty
+        } else if (thing.ParentHolder is Pawn_EquipmentTracker equipmentTracker) {
+            // equipment graphic dirty
             equipmentTracker.pawn.Drawer.renderer.SetAllGraphicsDirty();
         }
     }
@@ -242,13 +249,12 @@ public class CompDynamicGraphic : ThingComp {
         var fallbackWidth = sizeReference?.width ?? 512;
         var fallbackHeight = sizeReference?.height ?? 512;
         var layersToDraw = CollectLayers();
-        layersToDraw.Sort((left, right) => left.SortOrder.CompareTo(right.SortOrder));
 
         var maxBaseDimension = Mathf.Max(fallbackWidth, fallbackHeight);
         var bakeScale = UseFullResolutionBake || maxBaseDimension <= MaxMapBakeBaseSize
             ? 1f
             : MaxMapBakeBaseSize / maxBaseDimension;
-        var key = new BakedCompositeKey(parent.def, bakeScale, [.. layersToDraw]);
+        var key = new BakedCompositeKey(parent.def, bakeScale, layersToDraw);
 
         if (_cachedEntry is { RefCount: > 0 } existing && existing.Key.Equals(key)) {
             return existing;
@@ -271,7 +277,7 @@ public class CompDynamicGraphic : ThingComp {
     }
 
     private BakedCompositeEntry BakeEntry(BakedCompositeKey key, GraphicData originalGraphicData, int fallbackWidth,
-        int fallbackHeight, List<TextureLayer> layersToDraw, float bakeScale) {
+        int fallbackHeight, TextureLayer[] layersToDraw, float bakeScale) {
         var canvas = MeasureCanvas(layersToDraw, fallbackWidth, fallbackHeight);
         var bakedWidth = Mathf.Max(1, Mathf.RoundToInt(canvas.Width * bakeScale));
         var bakedHeight = Mathf.Max(1, Mathf.RoundToInt(canvas.Height * bakeScale));
@@ -306,15 +312,16 @@ public class CompDynamicGraphic : ThingComp {
         return new BakedCompositeEntry(key, finalBakedTexture, graphicSingle, graphic);
     }
 
-    private List<TextureLayer> CollectLayers() {
-        var layers = new List<TextureLayer>();
+    private TextureLayer[] CollectLayers() {
         if (_compDynamicTraits == null) {
-            return layers;
+            return [];
         }
 
+        var attachmentPoints = Props.SortedAttachmentPoints;
+        var layers = new List<TextureLayer>(attachmentPoints.Length);
         var dyeColor = parent.TryGetComp<CompColorable>()?.ColorDef?.color ?? Color.white;
 
-        foreach (var point in Props.attachmentPoints) {
+        foreach (var point in attachmentPoints) {
             var installedTrait = _compDynamicTraits.GetInstalledTraitFor(point.part);
             ModuleGraphicData? graphicToRender = null;
 
@@ -327,7 +334,6 @@ public class CompDynamicGraphic : ThingComp {
 
             var finalOffset = graphicToRender.offset ?? point.baseTexture?.offset ?? Vector2.zero;
             var finalScale = graphicToRender.scale ?? point.baseTexture?.scale ?? 1f;
-            var baseSortOrder = point.layer * 10;
 
             if (graphicToRender.texturePath.NullOrEmpty()) continue;
 
@@ -338,17 +344,15 @@ public class CompDynamicGraphic : ThingComp {
                                 installedTrait.TryGetModuleDef(out var moduleDef) &&
                                 moduleDef.TraitModule().disableDyeing;
             var layerTint = disableDyeing ? Color.white : dyeColor;
-            if (!layerTint.IndistinguishableFrom(Color.white)) EnsureDyeMask(moduleTexture);
 
             layers.Add(new TextureLayer(moduleTexture,
-                new Placement(finalOffset, finalScale, moduleTexture.width, moduleTexture.height), baseSortOrder,
-                layerTint));
+                new Placement(finalOffset, finalScale, moduleTexture.width, moduleTexture.height), layerTint));
         }
 
-        return layers;
+        return [.. layers];
     }
 
-    private static Canvas MeasureCanvas(List<TextureLayer> layers, int fallbackWidth, int fallbackHeight) {
+    private static Canvas MeasureCanvas(ReadOnlySpan<TextureLayer> layers, int fallbackWidth, int fallbackHeight) {
         var minX = 0f;
         var minY = 0f;
         float maxX = fallbackWidth;
@@ -402,7 +406,7 @@ public class CompDynamicGraphic : ThingComp {
 
         ReleaseBakeTarget();
 
-        _bakeTarget = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+        _bakeTarget = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32);
         _bakeTarget.Create();
         return _bakeTarget;
     }
@@ -478,15 +482,27 @@ public class CompDynamicGraphic : ThingComp {
         }
     }
 
-    // Mod textures are loaded with makeNoLongerReadable, so grab a temporary CPU
-    // copy through the game's own blit helper and discard it right after reading pixels.
+    // Mod textures are loaded with makeNoLongerReadable; blit to a temporary RT and read
+    // directly into CPU pixels without uploading the temporary Texture2D back to the GPU.
     private static Color32[] ReadPixels(Texture2D source) {
         if (source.isReadable) return source.GetPixels32();
 
-        var copy = TextureAtlasHelper.MakeReadableTextureInstance(source);
-        var pixels = copy.GetPixels32();
-        UnityEngine.Object.Destroy(copy);
-        return pixels;
+        var temporary = RenderTexture.GetTemporary(source.width, source.height, 0,
+            RenderTextureFormat.Default, RenderTextureReadWrite.Linear);
+        var previous = RenderTexture.active;
+        var copy = new Texture2D(source.width, source.height, GraphicsFormat.R8G8B8A8_SRGB,
+            TextureCreationFlags.DontUploadUponCreate);
+
+        try {
+            Graphics.Blit(source, temporary);
+            RenderTexture.active = temporary;
+            copy.ReadPixels(new Rect(0f, 0f, temporary.width, temporary.height), 0, 0);
+            return copy.GetPixels32();
+        } finally {
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(temporary);
+            UnityEngine.Object.Destroy(copy);
+        }
     }
 
     private static Texture2D? BuildDyeMask(Texture2D source) {
@@ -543,91 +559,172 @@ public class CompDynamicGraphic : ThingComp {
         var width = texture.width;
         var height = texture.height;
         var pixels = texture.GetPixels32();
-        var pixelCount = pixels.Length;
-        var opaqueBuffer = ArrayPool<bool>.Shared.Rent(pixelCount);
-        var squaredDistanceBuffer = ArrayPool<float>.Shared.Rent(pixelCount);
+
+        if (!TryMeasureOpaqueBounds(pixels, width, height, clearTransparent: true, out var opaqueBounds)) {
+            texture.SetPixels32(pixels);
+            texture.Apply(true, true);
+            return;
+        }
+
+        var outlineWidth = OutlineWidth * bakeScale;
+        var maxRadius = outlineWidth + 0.5f;
+        var innerRadius = Mathf.Max(0f, outlineWidth - 0.5f);
+        var maxDistSq = maxRadius * maxRadius;
+        var innerDistSq = innerRadius * innerRadius;
+        var margin = Mathf.CeilToInt(maxRadius);
+
+        var roiX0 = Mathf.Max(0, opaqueBounds.MinX - margin);
+        var roiY0 = Mathf.Max(0, opaqueBounds.MinY - margin);
+        var roiX1 = Mathf.Min(width - 1, opaqueBounds.MaxX + margin);
+        var roiY1 = Mathf.Min(height - 1, opaqueBounds.MaxY + margin);
+        var roiWidth = roiX1 - roiX0 + 1;
+        var roiHeight = roiY1 - roiY0 + 1;
+        var roiCount = roiWidth * roiHeight;
+        var squaredDistanceBuffer = ArrayPool<float>.Shared.Rent(roiCount);
 
         try {
-            var opaque = opaqueBuffer.AsSpan(0, pixelCount);
-            for (var i = 0; i < pixelCount; i++) {
-                opaque[i] = pixels[i].a > 0;
-            }
+            var squaredDistance = squaredDistanceBuffer.AsSpan(0, roiCount);
+            ComputeSquaredDistanceInRoi(pixels, width, roiX0, roiY0, roiWidth, roiHeight, squaredDistance);
 
-            var outlineWidth = OutlineWidth * bakeScale;
-            var squaredDistance = squaredDistanceBuffer.AsSpan(0, pixelCount);
-            SquaredDistanceTransform(opaque, width, height, squaredDistance);
+            for (var ry = 0; ry < roiHeight; ry++) {
+                var imgRow = (roiY0 + ry) * width + roiX0;
+                var roiRow = ry * roiWidth;
+                for (var rx = 0; rx < roiWidth; rx++) {
+                    var idx = imgRow + rx;
+                    var pixel = pixels[idx];
+                    if (pixel.a == 255) continue;
 
-            for (var i = 0; i < pixelCount; i++) {
-                var a = pixels[i].a / 255f;
-                var distance = Mathf.Sqrt(squaredDistance[i]);
-                var outlineAlpha = Mathf.Clamp01(outlineWidth + 0.5f - distance);
-                var finalAlpha = a + outlineAlpha * (1f - a);
+                    var distSq = squaredDistance[roiRow + rx];
+                    if (distSq >= maxDistSq) continue;
 
-                if (finalAlpha <= 0f) {
-                    pixels[i] = default;
-                    continue;
+                    if (pixel.a == 0 && distSq <= innerDistSq) {
+                        pixels[idx] = new Color32(0, 0, 0, 255);
+                        continue;
+                    }
+
+                    var a = pixel.a / 255f;
+                    var outlineAlpha = Mathf.Clamp01(maxRadius - Mathf.Sqrt(distSq));
+                    var finalAlpha = a + outlineAlpha * (1f - a);
+                    if (finalAlpha <= 0f) {
+                        pixels[idx] = default;
+                        continue;
+                    }
+
+                    var scale = a / finalAlpha;
+                    pixels[idx] = new Color32(
+                        (byte)Mathf.Clamp(pixel.r * scale, 0f, 255f),
+                        (byte)Mathf.Clamp(pixel.g * scale, 0f, 255f),
+                        (byte)Mathf.Clamp(pixel.b * scale, 0f, 255f),
+                        (byte)Mathf.Clamp(finalAlpha * 255f, 0f, 255f)
+                    );
                 }
-
-                var scale = a / finalAlpha;
-                pixels[i] = new Color32(
-                    (byte)Mathf.Clamp(pixels[i].r * scale, 0f, 255f),
-                    (byte)Mathf.Clamp(pixels[i].g * scale, 0f, 255f),
-                    (byte)Mathf.Clamp(pixels[i].b * scale, 0f, 255f),
-                    (byte)Mathf.Clamp(finalAlpha * 255f, 0f, 255f)
-                );
             }
 
             texture.SetPixels32(pixels);
             texture.Apply(true, true);
         } finally {
             ArrayPool<float>.Shared.Return(squaredDistanceBuffer);
-            ArrayPool<bool>.Shared.Return(opaqueBuffer);
         }
     }
 
     private static Texture2D? BuildModuleOutline(Texture2D source) {
+        var width = source.width;
+        var height = source.height;
         var pixels = ReadPixels(source);
-        var pixelCount = pixels.Length;
-        var opaqueBuffer = ArrayPool<bool>.Shared.Rent(pixelCount);
-        var squaredDistanceBuffer = ArrayPool<float>.Shared.Rent(pixelCount);
+
+        if (!TryMeasureOpaqueBounds(pixels, width, height, clearTransparent: true, out var opaqueBounds)) {
+            return null;
+        }
+
+        const float maxRadius = OutlineWidth + 0.5f;
+        const float innerRadius = OutlineWidth - 0.5f;
+        const float maxDistSq = maxRadius * maxRadius;
+        const float innerDistSq = innerRadius * innerRadius;
+        var margin = Mathf.CeilToInt(maxRadius);
+
+        var roiX0 = Mathf.Max(0, opaqueBounds.MinX - margin);
+        var roiY0 = Mathf.Max(0, opaqueBounds.MinY - margin);
+        var roiX1 = Mathf.Min(width - 1, opaqueBounds.MaxX + margin);
+        var roiY1 = Mathf.Min(height - 1, opaqueBounds.MaxY + margin);
+        var roiWidth = roiX1 - roiX0 + 1;
+        var roiHeight = roiY1 - roiY0 + 1;
+        var roiCount = roiWidth * roiHeight;
+        var squaredDistanceBuffer = ArrayPool<float>.Shared.Rent(roiCount);
 
         try {
-            var opaque = opaqueBuffer.AsSpan(0, pixelCount);
-            var hasOpaque = false;
-            for (var i = 0; i < pixelCount; i++) {
-                var isOpaque = pixels[i].a > 0;
-                opaque[i] = isOpaque;
-                if (isOpaque) hasOpaque = true;
-            }
+            var squaredDistance = squaredDistanceBuffer.AsSpan(0, roiCount);
+            ComputeSquaredDistanceInRoi(pixels, width, roiX0, roiY0, roiWidth, roiHeight, squaredDistance);
 
-            if (!hasOpaque) return null;
+            for (var ry = 0; ry < roiHeight; ry++) {
+                var imgRow = (roiY0 + ry) * width + roiX0;
+                var roiRow = ry * roiWidth;
+                for (var rx = 0; rx < roiWidth; rx++) {
+                    var idx = imgRow + rx;
+                    var distSq = squaredDistance[roiRow + rx];
+                    if (distSq >= maxDistSq) {
+                        pixels[idx] = default;
+                        continue;
+                    }
 
-            var squaredDistance = squaredDistanceBuffer.AsSpan(0, pixelCount);
-            SquaredDistanceTransform(opaque, source.width, source.height, squaredDistance);
+                    if (distSq <= innerDistSq) {
+                        pixels[idx] = new Color32(0, 0, 0, 255);
+                        continue;
+                    }
 
-            for (var i = 0; i < pixelCount; i++) {
-                var distance = Mathf.Sqrt(squaredDistance[i]);
-                var outlineAlpha = Mathf.Clamp01(OutlineWidth + 0.5f - distance);
-                pixels[i] = new Color32(0, 0, 0, (byte)Mathf.Clamp(outlineAlpha * 255f, 0f, 255f));
+                    var outlineAlpha = Mathf.Clamp01(maxRadius - Mathf.Sqrt(distSq));
+                    pixels[idx] = new Color32(0, 0, 0, (byte)Mathf.Clamp(outlineAlpha * 255f, 0f, 255f));
+                }
             }
 
             return CreateTexture(source, pixels, "_slotOutline");
         } finally {
             ArrayPool<float>.Shared.Return(squaredDistanceBuffer);
-            ArrayPool<bool>.Shared.Return(opaqueBuffer);
         }
     }
 
-    private static void SquaredDistanceTransform(ReadOnlySpan<bool> mask, int width, int height, Span<float> result) {
+    private static bool TryMeasureOpaqueBounds(Color32[] pixels, int width, int height, bool clearTransparent,
+        out PixelBounds bounds) {
+        var minX = width;
+        var minY = height;
+        var maxX = -1;
+        var maxY = -1;
+
+        for (var y = 0; y < height; y++) {
+            var rowStart = y * width;
+            for (var x = 0; x < width; x++) {
+                var idx = rowStart + x;
+                if (pixels[idx].a == 0) {
+                    if (clearTransparent) pixels[idx] = default;
+                    continue;
+                }
+
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+
+        if (maxX < 0) {
+            bounds = default;
+            return false;
+        }
+
+        bounds = new PixelBounds(minX, minY, maxX, maxY);
+        return true;
+    }
+
+    private static void ComputeSquaredDistanceInRoi(ReadOnlySpan<Color32> pixels, int imageWidth,
+        int roiX0, int roiY0, int roiWidth, int roiHeight, Span<float> result) {
         const int stackScratchLimit = 1024;
-        var pixelCount = width * height;
-        var maxDim = Mathf.Max(width, height);
-        var dBuffer = ArrayPool<float>.Shared.Rent(pixelCount);
+        var roiCount = roiWidth * roiHeight;
+        var maxDim = Mathf.Max(roiWidth, roiHeight);
+        var dBuffer = ArrayPool<float>.Shared.Rent(roiCount);
         int[]? vBuffer = null;
         float[]? zBuffer = null;
 
         try {
-            var d = dBuffer.AsSpan(0, pixelCount);
+            var d = dBuffer.AsSpan(0, roiCount);
             var v = maxDim <= stackScratchLimit
                 ? stackalloc int[maxDim]
                 : (vBuffer = ArrayPool<int>.Shared.Rent(maxDim)).AsSpan(0, maxDim);
@@ -635,16 +732,20 @@ public class CompDynamicGraphic : ThingComp {
                 ? stackalloc float[maxDim + 1]
                 : (zBuffer = ArrayPool<float>.Shared.Rent(maxDim + 1)).AsSpan(0, maxDim + 1);
 
-            for (var i = 0; i < pixelCount; i++) {
-                result[i] = mask[i] ? 0f : 1e20f;
+            for (var ry = 0; ry < roiHeight; ry++) {
+                var imgRow = (roiY0 + ry) * imageWidth + roiX0;
+                var roiRow = ry * roiWidth;
+                for (var rx = 0; rx < roiWidth; rx++) {
+                    result[roiRow + rx] = pixels[imgRow + rx].a > 0 ? 0f : 1e20f;
+                }
             }
 
-            for (var y = 0; y < height; y++) {
-                DistanceTransform1D(result, y * width, 1, width, d, v, z);
+            for (var y = 0; y < roiHeight; y++) {
+                DistanceTransform1D(result, y * roiWidth, 1, roiWidth, d, v, z);
             }
 
-            for (var x = 0; x < width; x++) {
-                DistanceTransform1D(d, x, width, height, result, v, z);
+            for (var x = 0; x < roiWidth; x++) {
+                DistanceTransform1D(d, x, roiWidth, roiHeight, result, v, z);
             }
         } finally {
             if (zBuffer != null) ArrayPool<float>.Shared.Return(zBuffer);
@@ -699,15 +800,19 @@ public class CompDynamicGraphic : ThingComp {
         return texture;
     }
 
-    private static void Bake(IReadOnlyList<TextureLayer> layers, Canvas canvas, int fallbackHeight,
+    private static void Bake(ReadOnlySpan<TextureLayer> layers, Canvas canvas, int fallbackHeight,
         RenderTexture target, float bakeScale) {
         var camera = EnsureBakeCamera();
         var bottomUpShiftY = canvas.BottomUpShiftY(fallbackHeight);
 
-        var quads = new List<Quad>(layers.Count);
+        BakeQuads.Clear();
         foreach (var layer in layers) {
+            if (!layer.Tint.IndistinguishableFrom(Color.white)) {
+                EnsureDyeMask(layer.Texture);
+            }
+
             var (x, y, width, height) = PlaceLayer(layer, canvas, bottomUpShiftY, bakeScale);
-            quads.Add(new Quad(layer.Texture, layer.Tint, x, y, width, height));
+            BakeQuads.Add(new Quad(layer.Texture, layer.Tint, x, y, width, height));
         }
 
         // one world unit per baked pixel
@@ -715,10 +820,14 @@ public class CompDynamicGraphic : ThingComp {
         camera.orthographicSize = target.height * 0.5f;
         camera.targetTexture = target;
 
-        _quads = quads;
-        camera.Render();
-        _quads = [];
-        camera.targetTexture = null;
+        Camera.onPostRender += DrawQuads;
+        try {
+            camera.Render();
+        } finally {
+            Camera.onPostRender -= DrawQuads;
+            BakeQuads.Clear();
+            camera.targetTexture = null;
+        }
     }
 
     private static Camera EnsureBakeCamera() {
@@ -740,8 +849,6 @@ public class CompDynamicGraphic : ThingComp {
         camera.nearClipPlane = BakeCameraHeight - 5f;
         camera.farClipPlane = BakeCameraHeight + 5f;
 
-        Camera.onPostRender += DrawQuads;
-
         _bakeCamera = camera;
         return camera;
     }
@@ -749,36 +856,35 @@ public class CompDynamicGraphic : ThingComp {
     private static void DrawQuads(Camera camera) {
         if (!ReferenceEquals(camera, _bakeCamera)) return;
 
-        foreach (var quad in _quads) {
+        foreach (var quad in BakeQuads) {
             var center = new Vector3(quad.X + quad.Width * 0.5f, 0f, quad.Y + quad.Height * 0.5f);
             var matrix = Matrix4x4.TRS(center, Quaternion.identity, new Vector3(quad.Width, 1f, quad.Height));
 
-            MaterialFor(quad.Texture, quad.Tint).SetPass(0);
+            PrepareBakeMaterial(quad.Texture, quad.Tint).SetPass(0);
             Graphics.DrawMeshNow(MeshPool.plane10, matrix);
         }
     }
 
-    private static Material MaterialFor(Texture2D texture, Color tint) {
-        if (Materials.TryGetValue((texture, tint), out var cached)) {
-            return cached;
-        }
-
-        var material = new Material(ShaderDatabase.CutoutComplexBlend) {
-            mainTexture = texture,
-            color = Color.white
-        };
+    private static Material PrepareBakeMaterial(Texture2D texture, Color tint) {
+        var material = _bakeMaterial ??= CreateBakeMaterial();
+        material.mainTexture = texture;
         material.SetColor(ShaderPropertyIDs.ColorTwo, tint);
 
-        if (!tint.IndistinguishableFrom(Color.white)
-            && DyeMasks.TryGetValue(texture, out var mask)
-            && mask != null) {
-            material.SetTexture(ShaderPropertyIDs.MaskTex, mask);
+        Texture2D? mask = null;
+        if (!tint.IndistinguishableFrom(Color.white) && DyeMasks.TryGetValue(texture, out var cachedMask)) {
+            mask = cachedMask;
         }
 
+        material.SetTexture(ShaderPropertyIDs.MaskTex, mask);
+        return material;
+    }
+
+    private static Material CreateBakeMaterial() {
+        var material = new Material(ShaderDatabase.CutoutComplexBlend) {
+            color = Color.white
+        };
         material.SetFloat("_ZTestMode", 8f);
         material.SetFloat("_ZWriteMode", 0f);
-
-        Materials[(texture, tint)] = material;
         return material;
     }
 

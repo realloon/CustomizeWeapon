@@ -1,5 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
-using HarmonyLib;
+using System.Runtime.CompilerServices;
 using JetBrains.Annotations;
 using RimWorld.Utility;
 using UnityEngine;
@@ -8,14 +8,14 @@ using Verse.Sound;
 namespace CWF;
 
 public class CompAbilityProvider : ThingComp {
-    private static readonly AccessTools.FieldRef<Ability, bool> InCooldownRef =
-        AccessTools.FieldRefAccess<Ability, bool>("inCooldown");
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "inCooldown")]
+    private static extern ref bool InCooldown(Ability ability);
 
-    private static readonly AccessTools.FieldRef<Ability, int> CooldownEndTickRef =
-        AccessTools.FieldRefAccess<Ability, int>("cooldownEndTick");
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "cooldownEndTick")]
+    private static extern ref int CooldownEndTick(Ability ability);
 
-    private static readonly AccessTools.FieldRef<Ability, int> CooldownDurationRef =
-        AccessTools.FieldRefAccess<Ability, int>("cooldownDuration");
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "cooldownDuration")]
+    private static extern ref int CooldownDuration(Ability ability);
 
     private readonly Dictionary<AbilityDef, ReloadableAbility> _activeAbilities = [];
     private readonly Dictionary<AbilityDef, AbilityState> _savedStates = [];
@@ -361,9 +361,9 @@ public class CompAbilityProvider : ThingComp {
         ability.RemainingCharges = Mathf.Clamp(storedState.RemainingCharges, 0, ability.maxCharges);
 
         var hasCooldown = storedState.CooldownTicksRemaining > 0;
-        InCooldownRef(ability) = hasCooldown;
-        CooldownEndTickRef(ability) = hasCooldown ? GenTicks.TicksGame + storedState.CooldownTicksRemaining : 0;
-        CooldownDurationRef(ability) = hasCooldown ? storedState.CooldownTicksTotal : 0;
+        InCooldown(ability) = hasCooldown;
+        CooldownEndTick(ability) = hasCooldown ? GenTicks.TicksGame + storedState.CooldownTicksRemaining : 0;
+        CooldownDuration(ability) = hasCooldown ? storedState.CooldownTicksTotal : 0;
     }
 }
 

@@ -1,17 +1,17 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using HarmonyLib;
 using UnityEngine;
 using CWF.Extensions;
 
 namespace CWF;
 
 public class CompDynamicTraits : ThingComp {
-    private static readonly AccessTools.FieldRef<Verb, int?> CachedBurstShotCountRef =
-        AccessTools.FieldRefAccess<Verb, int?>("cachedBurstShotCount");
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "cachedBurstShotCount")]
+    private static extern ref int? CachedBurstShotCount(Verb verb);
 
-    private static readonly AccessTools.FieldRef<Verb, int?> CachedTicksBetweenBurstShotsRef =
-        AccessTools.FieldRefAccess<Verb, int?>("cachedTicksBetweenBurstShots");
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "cachedTicksBetweenBurstShots")]
+    private static extern ref int? CachedTicksBetweenBurstShots(Verb verb);
 
     private Dictionary<PartDef, WeaponTraitDef> _installedTraits = new();
     private DamageDef? _projectileDamageOverride;
@@ -441,8 +441,8 @@ public class CompDynamicTraits : ThingComp {
         if (verb == null) return;
 
         // === cached ===
-        CachedBurstShotCountRef(verb) = null;
-        CachedTicksBetweenBurstShotsRef(verb) = null;
+        CachedBurstShotCount(verb) = null;
+        CachedTicksBetweenBurstShots(verb) = null;
     }
 
     #endregion

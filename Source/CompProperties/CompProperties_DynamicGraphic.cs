@@ -4,8 +4,12 @@ namespace CWF;
 
 // ReSharper disable once InconsistentNaming
 public class CompProperties_DynamicGraphic : CompProperties {
-    [UsedImplicitly]
-    public readonly List<AttachmentPointData> attachmentPoints = [];
+    [UsedImplicitly] public readonly List<AttachmentPointData> attachmentPoints = [];
+
+    private AttachmentPointData[]? _sortedAttachmentPoints;
+
+    internal AttachmentPointData[] SortedAttachmentPoints =>
+        _sortedAttachmentPoints ??= [.. attachmentPoints.OrderBy(point => point.layer)];
 
     public CompProperties_DynamicGraphic() => compClass = typeof(CompDynamicGraphic);
 
@@ -27,12 +31,9 @@ public class CompProperties_DynamicGraphic : CompProperties {
 }
 
 public class AttachmentPointData {
-    [UsedImplicitly]
-    public readonly PartDef part = new();
+    [UsedImplicitly] public readonly PartDef part = new();
 
-    [UsedImplicitly]
-    public readonly ModuleGraphicData? baseTexture;
+    [UsedImplicitly] public readonly ModuleGraphicData? baseTexture;
 
-    [UsedImplicitly]
-    public readonly int layer;
+    [UsedImplicitly] public readonly int layer;
 }
