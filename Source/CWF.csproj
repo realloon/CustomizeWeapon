@@ -9,7 +9,7 @@
     </PropertyGroup>
 
     <PropertyGroup>
-      <OutputPath>../1.7/Assemblies</OutputPath>
+      <OutputPath>../Assemblies</OutputPath>
       <DebugType>none</DebugType>
       <DebugSymbols>false</DebugSymbols>
       <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>

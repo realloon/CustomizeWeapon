@@ -13,8 +13,3 @@ Source/obj/
 
 # dist
 Assemblies/
-!1.6/Assemblies/
-
-# version-specific assets
-1.6/Textures/*
-1.7/Textures/*
