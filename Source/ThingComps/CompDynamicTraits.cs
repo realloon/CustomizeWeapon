@@ -13,6 +13,8 @@ public class CompDynamicTraits : ThingComp {
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "cachedTicksBetweenBurstShots")]
     private static extern ref int? CachedTicksBetweenBurstShots(Verb verb);
 
+    private static Texture2D PanelIcon => field ??= ContentFinder<Texture2D>.Get("CustomizeWeapon/Gizmos/Panel");
+
     private Dictionary<PartDef, WeaponTraitDef> _installedTraits = new();
     private DamageDef? _projectileDamageOverride;
     private float _projectileStoppingPowerOffset;
@@ -79,10 +81,7 @@ public class CompDynamicTraits : ThingComp {
             var randomPart = availableParts.RandomElement();
             availableParts.Remove(randomPart);
 
-            var compatibleModules = ModuleDatabase.AllModuleDefs
-                .Where(moduleDef => moduleDef.TraitModule().part == randomPart)
-                .Where(moduleDef => moduleDef.IsCompatibleWith(parent.def))
-                .ToList();
+            var compatibleModules = ModuleDatabase.GetCompatibleModules(parent.def, randomPart).ToList();
             if (compatibleModules.Count == 0) continue;
 
             if (!compatibleModules.TryRandomElementByWeight(moduleDef => moduleDef.GetRarityWeight(),
@@ -339,7 +338,7 @@ public class CompDynamicTraits : ThingComp {
     private Command_Action CreatePanelGizmo() => new() {
         defaultLabel = "CWF_WeaponPanel".Translate(),
         defaultDesc = "CWF_WeaponPanelDesc".Translate(),
-        icon = ContentFinder<Texture2D>.Get("CustomizeWeapon/Gizmos/Panel"),
+        icon = PanelIcon,
         action = () => Find.WindowStack.Add(new WeaponWindow(parent))
     };
 

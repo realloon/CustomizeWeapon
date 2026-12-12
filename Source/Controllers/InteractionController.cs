@@ -31,7 +31,7 @@ public class InteractionController(Thing weapon, ModificationSession session, Ac
 
         var options = CompColorable.AvailableColors
             .Select(color => new FloatMenuOption(color.LabelCap, () => ApplyColor(color),
-                UIKit.GetColorSwatch(color.color), color.color))
+                BaseContent.WhiteTex, color.color))
             .ToList();
         Find.WindowStack.Add(new FloatMenu(options));
     }
@@ -123,14 +123,8 @@ public class InteractionController(Thing weapon, ModificationSession session, Ac
 
     private void BuildInstallOptions(PartDef part, List<FloatMenuOption> options) {
         var installCandidates = new HashSet<WeaponTraitDef>();
-
-        var compatibleModuleDefs = new HashSet<ThingDef>(GetCompatibleModuleDefsFor(part));
-
-        var ownerPawn = weapon.ParentHolder switch {
-            Pawn_EquipmentTracker equipment => equipment.pawn,
-            Pawn_InventoryTracker inventory => inventory.pawn,
-            _ => null
-        };
+        var compatibleModuleDefs = ModuleDatabase.GetCompatibleModules(weapon.def, part).ToHashSet();
+        var ownerPawn = weapon.OwnerPawn;
 
         // from inventory or map
         if (compatibleModuleDefs.Count > 0) {
@@ -162,14 +156,14 @@ public class InteractionController(Thing weapon, ModificationSession session, Ac
 
     private void BuildUninstallOption(PartDef part, List<FloatMenuOption> options, WeaponTraitDef installedTrait) {
         options.Add(new FloatMenuOption("CWF_Uninstall".Translate(installedTrait.LabelCap), () => {
-            var analysis = AnalyzeUninstallConflict(part);
-            if (!analysis.HasConflict) {
+            var modulesToRemove = AnalyzeUninstallConflict(part);
+            if (modulesToRemove.Count == 0) {
                 DoUninstall(part);
                 return;
             }
 
             ConfirmWithRemovals("CWF_ConfirmUninstallTitle", "CWF_ConfirmUninstallBody", "DEPENDENCIES",
-                installedTrait, analysis.ModulesToRemove, () => DoUninstall(part));
+                installedTrait, modulesToRemove, () => DoUninstall(part));
         }));
     }
 
@@ -239,8 +233,7 @@ public class InteractionController(Thing weapon, ModificationSession session, Ac
         }
 
         var analysis = PartAvailabilityAnalyzer.Analyze(weapon, desiredTraits);
-        var nextTraits = new Dictionary<PartDef, WeaponTraitDef>(analysis.ActiveTraits);
-        session.InstalledTraits = nextTraits;
+        session.InstalledTraits = analysis.ActiveTraits;
 
         SoundDefOf.Tick_High.PlayOneShotOnCamera();
         onDataChanged();
@@ -257,14 +250,14 @@ public class InteractionController(Thing weapon, ModificationSession session, Ac
     #region Helpers
 
     private Action CreateInstallAction(PartDef part, WeaponTraitDef traitToInstall) => () => {
-        var analysis = AnalyzeInstallConflict(part, traitToInstall);
-        if (!analysis.HasConflict) {
+        var modulesToRemove = AnalyzeInstallConflict(part, traitToInstall);
+        if (modulesToRemove.Count == 0) {
             DoInstall(part, traitToInstall);
             return;
         }
 
         ConfirmWithRemovals("CWF_ConfirmInstallTitle", "CWF_ConfirmInstallBody", "CONFLICTS",
-            traitToInstall, analysis.ModulesToRemove, () => DoInstall(part, traitToInstall));
+            traitToInstall, modulesToRemove, () => DoInstall(part, traitToInstall));
     };
 
     private void ConfirmWithRemovals(string titleKey, string bodyKey, string listArg,
@@ -282,7 +275,7 @@ public class InteractionController(Thing weapon, ModificationSession session, Ac
             });
     }
 
-    private ConflictAnalysisResult AnalyzeInstallConflict(PartDef partToInstall, WeaponTraitDef traitToInstall) {
+    private List<WeaponTraitDef> AnalyzeInstallConflict(PartDef partToInstall, WeaponTraitDef traitToInstall) {
         var currentTraits = session.InstalledTraits;
         currentTraits[partToInstall] = traitToInstall;
 
@@ -290,30 +283,30 @@ public class InteractionController(Thing weapon, ModificationSession session, Ac
         return CollectRemovedTraits(currentTraits, analysis.ActiveTraits, excludePart: partToInstall);
     }
 
-    private ConflictAnalysisResult AnalyzeUninstallConflict(PartDef partToUninstall) {
+    private List<WeaponTraitDef> AnalyzeUninstallConflict(PartDef partToUninstall) {
         var currentTraits = session.InstalledTraits;
         if (!currentTraits.Remove(partToUninstall)) {
-            return new ConflictAnalysisResult();
+            return [];
         }
 
         var analysis = PartAvailabilityAnalyzer.Analyze(weapon, currentTraits);
         return CollectRemovedTraits(currentTraits, analysis.ActiveTraits);
     }
 
-    private static ConflictAnalysisResult CollectRemovedTraits(
+    private static List<WeaponTraitDef> CollectRemovedTraits(
         IReadOnlyDictionary<PartDef, WeaponTraitDef> desiredTraits,
         IReadOnlyDictionary<PartDef, WeaponTraitDef> activeTraits,
         PartDef? excludePart = null) {
-        var result = new ConflictAnalysisResult();
+        var removed = new List<WeaponTraitDef>();
 
         foreach (var (part, trait) in desiredTraits) {
             if (excludePart == part) continue;
             if (activeTraits.TryGetValue(part, out var activeTrait) && activeTrait == trait) continue;
 
-            result.ModulesToRemove.Add(trait);
+            removed.Add(trait);
         }
 
-        return result;
+        return removed;
     }
 
     private static void ShowConfirmationDialog(string title, string text, Action onConfirm) {
@@ -327,15 +320,5 @@ public class InteractionController(Thing weapon, ModificationSession session, Ac
         Find.WindowStack.Add(dialog);
     }
 
-    private IEnumerable<ThingDef> GetCompatibleModuleDefsFor(PartDef part) => ModuleDatabase.AllModuleDefs
-        .Where(moduleDef => moduleDef.TraitModule().part == part)
-        .Where(moduleDef => moduleDef.IsCompatibleWith(weapon.def));
-
     #endregion
-}
-
-public class ConflictAnalysisResult {
-    public List<WeaponTraitDef> ModulesToRemove { get; } = [];
-
-    public bool HasConflict => ModulesToRemove.Count > 0;
 }

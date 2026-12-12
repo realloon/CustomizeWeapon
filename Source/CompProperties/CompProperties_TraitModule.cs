@@ -7,6 +7,9 @@ namespace CWF;
 // ReSharper disable once InconsistentNaming
 [UsedImplicitly]
 public class CompProperties_TraitModule : CompProperties {
+    private static StatCategoryDef WeaponModuleCategory =>
+        field ??= DefDatabase<StatCategoryDef>.GetNamed("CWF_WeaponModule");
+
     public CompProperties_TraitModule() => compClass = typeof(CompTraitModule);
 
     public override IEnumerable<StatDrawEntry> SpecialDisplayStats(StatRequest req) {
@@ -27,7 +30,7 @@ public class CompProperties_TraitModule : CompProperties {
         }
 
         yield return new StatDrawEntry(
-            CWF_DefOf.CWF_WeaponModule,
+            WeaponModuleCategory,
             "CWF_ModuleEffects".Translate(),
             traitDef.LabelCap,
             sb.ToString().TrimEndNewlines(),
@@ -35,7 +38,7 @@ public class CompProperties_TraitModule : CompProperties {
         );
 
         yield return new StatDrawEntry(
-            CWF_DefOf.CWF_WeaponModule,
+            WeaponModuleCategory,
             "CWF_PartOf".Translate(),
             part.LabelCap,
             "CWF_PartOf".Translate() + ": " + part.LabelCap,
@@ -43,7 +46,7 @@ public class CompProperties_TraitModule : CompProperties {
         );
 
         yield return new StatDrawEntry(
-            CWF_DefOf.CWF_WeaponModule,
+            WeaponModuleCategory,
             "CWF_Rarity".Translate(),
             ((ThingDef)req.BuildableDef).GetRarityLabel(),
             "CWF_RarityDesc".Translate(),

@@ -13,6 +13,7 @@ public class ConfigWindow : Mod {
 
     public ConfigWindow(ModContentPack content) : base(content) {
         _settings = GetSettings<Settings>();
+        Settings.Current = _settings;
         RefreshWeightBuffers();
     }
 

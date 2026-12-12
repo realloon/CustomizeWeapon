@@ -31,10 +31,15 @@ public static class PartAvailabilityAnalyzer {
         }
 
         var availableParts = new HashSet<PartDef>(supportedParts);
+        var nextAvailableParts = new HashSet<PartDef>();
+        var disabledParts = new HashSet<PartDef>();
+        var invalidParts = new List<PartDef>();
 
         while (true) {
-            var nextAvailableParts = new HashSet<PartDef>(supportedParts);
-            var disabledParts = new HashSet<PartDef>();
+            nextAvailableParts.Clear();
+            nextAvailableParts.UnionWith(supportedParts);
+            disabledParts.Clear();
+            invalidParts.Clear();
 
             foreach (var part in candidateTraits.Keys) {
                 if (!availableParts.Contains(part)) continue;
@@ -49,12 +54,14 @@ public static class PartAvailabilityAnalyzer {
 
             nextAvailableParts.ExceptWith(disabledParts);
 
-            var invalidParts = candidateTraits.Keys
-                .Where(part => !nextAvailableParts.Contains(part))
-                .ToList();
+            foreach (var part in candidateTraits.Keys) {
+                if (!nextAvailableParts.Contains(part)) {
+                    invalidParts.Add(part);
+                }
+            }
 
             if (invalidParts.Count == 0 && nextAvailableParts.SetEquals(availableParts)) {
-                return new PartAvailabilityResult(nextAvailableParts, candidateTraits, skippedCount);
+                return new PartAvailabilityResult(availableParts, candidateTraits, skippedCount);
             }
 
             foreach (var invalidPart in invalidParts) {
@@ -63,16 +70,12 @@ public static class PartAvailabilityAnalyzer {
                 skippedCount += 1;
             }
 
-            availableParts = nextAvailableParts;
+            (availableParts, nextAvailableParts) = (nextAvailableParts, availableParts);
         }
     }
 }
 
-public class PartAvailabilityResult(
-    IReadOnlyCollection<PartDef> availableParts,
-    IReadOnlyDictionary<PartDef, WeaponTraitDef> activeTraits,
-    int skippedCount) {
-    public IReadOnlyCollection<PartDef> AvailableParts { get; } = availableParts;
-    public IReadOnlyDictionary<PartDef, WeaponTraitDef> ActiveTraits { get; } = activeTraits;
-    public int SkippedCount { get; } = skippedCount;
-}
+public readonly record struct PartAvailabilityResult(
+    IReadOnlyCollection<PartDef> AvailableParts,
+    Dictionary<PartDef, WeaponTraitDef> ActiveTraits,
+    int SkippedCount);

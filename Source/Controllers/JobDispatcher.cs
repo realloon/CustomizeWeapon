@@ -1,16 +1,16 @@
+using CWF.Extensions;
 using Verse.AI;
 
 namespace CWF.Controllers;
 
 public class JobDispatcher(Thing weapon) {
+    private static JobDef ModifyWeaponSelfJob => field ??= DefDatabase<JobDef>.GetNamed("CWF_ModifyWeaponSelf");
+    private static JobDef ModifyWeaponHaulJob => field ??= DefDatabase<JobDef>.GetNamed("CWF_ModifyWeaponHaul");
+
     public void Dispatch(List<ModificationData> netChanges) {
         if (netChanges.Count == 0) return;
 
-        var ownerPawn = weapon.ParentHolder switch {
-            Pawn_EquipmentTracker equipment => equipment.pawn,
-            Pawn_InventoryTracker inventory => inventory.pawn,
-            _ => null
-        };
+        var ownerPawn = weapon.OwnerPawn;
 
         if (ownerPawn != null) {
             DispatchFieldModificationJobs(ownerPawn, netChanges); // Equip
@@ -21,7 +21,7 @@ public class JobDispatcher(Thing weapon) {
 
     // === Helper ===
     private void DispatchFieldModificationJobs(Pawn ownerPawn, List<ModificationData> netChanges) {
-        var job = JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed("CWF_ModifyWeaponSelf"), weapon);
+        var job = JobMaker.MakeJob(ModifyWeaponSelfJob, weapon);
         job.source = new ModificationJobSource { ModDataList = netChanges };
         job.playerForced = true;
         ownerPawn.jobs.ClearQueuedJobs();
@@ -52,7 +52,7 @@ public class JobDispatcher(Thing weapon) {
         }
 
         // create a big job merged all modification
-        var job = JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed("CWF_ModifyWeaponHaul"), weapon);
+        var job = JobMaker.MakeJob(ModifyWeaponHaulJob, weapon);
         job.count = 1;
 
         // fill queue only when it needs haul

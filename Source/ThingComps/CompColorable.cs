@@ -3,6 +3,7 @@ using UnityEngine;
 namespace CWF;
 
 public class CompColorable : ThingComp {
+    private static ColorDef DefaultColor => field ??= DefDatabase<ColorDef>.GetNamed("CWF_Color_Gray");
     private ColorDef? _colorDef;
     private static IReadOnlyList<ColorDef>? _availableColors;
 
@@ -37,7 +38,7 @@ public class CompColorable : ThingComp {
 
         if (Scribe.mode != LoadSaveMode.Inactive || ColorDef != null) return;
 
-        ColorDef = DefDatabase<ColorDef>.GetNamed("CWF_Color_Gray");
+        ColorDef = DefaultColor;
     }
 
     public override void PostExposeData() {

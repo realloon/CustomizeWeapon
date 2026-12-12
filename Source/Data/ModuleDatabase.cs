@@ -6,10 +6,25 @@ using CWF.Extensions;
 namespace CWF;
 
 public static class ModuleDatabase {
-    private static FrozenDictionary<WeaponTraitDef, PartDef> _traitToPart = FrozenDictionary<WeaponTraitDef, PartDef>.Empty;
-    private static FrozenDictionary<WeaponTraitDef, ThingDef> _traitToModule = FrozenDictionary<WeaponTraitDef, ThingDef>.Empty;
+    private static FrozenDictionary<WeaponTraitDef, PartDef> _traitToPart =
+        FrozenDictionary<WeaponTraitDef, PartDef>.Empty;
+
+    private static FrozenDictionary<WeaponTraitDef, ThingDef> _traitToModule =
+        FrozenDictionary<WeaponTraitDef, ThingDef>.Empty;
+
+    private static FrozenDictionary<PartDef, ThingDef[]> _modulesByPart = FrozenDictionary<PartDef, ThingDef[]>.Empty;
 
     public static IEnumerable<ThingDef> AllModuleDefs => _traitToModule.Values;
+
+    internal static IEnumerable<ThingDef> GetCompatibleModules(ThingDef weaponDef, PartDef part) {
+        if (!_modulesByPart.TryGetValue(part, out var modules)) yield break;
+
+        foreach (var moduleDef in modules) {
+            if (moduleDef.IsCompatibleWith(weaponDef)) {
+                yield return moduleDef;
+            }
+        }
+    }
 
     internal static void BuildCacheAndInject() {
         var traitToPart = new Dictionary<WeaponTraitDef, PartDef>();
@@ -49,6 +64,9 @@ public static class ModuleDatabase {
 
         _traitToPart = traitToPart.ToFrozenDictionary();
         _traitToModule = traitToModule.ToFrozenDictionary();
+        _modulesByPart = traitToModule.Values
+            .GroupBy(moduleDef => moduleDef.TraitModule().part)
+            .ToFrozenDictionary(group => group.Key, group => group.ToArray());
 
         foreach (var (traitDef, moduleDef) in _traitToModule) {
             // inject description

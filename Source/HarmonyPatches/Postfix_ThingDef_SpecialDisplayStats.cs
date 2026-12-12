@@ -13,8 +13,22 @@ public static class Postfix_ThingDef_SpecialDisplayStats {
     [UsedImplicitly]
     public static IEnumerable<StatDrawEntry> Postfix(IEnumerable<StatDrawEntry> __result, ThingDef __instance,
         StatRequest req) {
-        var resultList = __result.ToList();
-        var customEntries = GetDynamicWeaponStats(__instance, req, resultList);
+        if (!req.HasThing || req.Thing.TryGetComp<CompDynamicTraits>() is not { Traits.Count: > 0 } comp) {
+            return __result;
+        }
+
+        var verb = __instance.Verbs.FirstOrDefault(v => v.isPrimary);
+        if (verb == null) {
+            return __result;
+        }
+
+        return MergeDynamicWeaponStats(__result, verb, comp);
+    }
+
+    private static IEnumerable<StatDrawEntry> MergeDynamicWeaponStats(IEnumerable<StatDrawEntry> originalStats,
+        VerbProperties verb, CompDynamicTraits comp) {
+        var resultList = originalStats.ToList();
+        var customEntries = BuildDynamicWeaponStats(verb, comp, resultList);
 
         foreach (var entry in customEntries) {
             yield return entry;
@@ -25,17 +39,8 @@ public static class Postfix_ThingDef_SpecialDisplayStats {
         }
     }
 
-    private static List<StatDrawEntry> GetDynamicWeaponStats(ThingDef thingDef, StatRequest req,
+    private static List<StatDrawEntry> BuildDynamicWeaponStats(VerbProperties verb, CompDynamicTraits comp,
         List<StatDrawEntry> resultList) {
-        if (!req.HasThing || req.Thing.TryGetComp<CompDynamicTraits>() is not { Traits.Count: > 0 } comp) {
-            return [];
-        }
-
-        var verb = thingDef.Verbs.FirstOrDefault(v => v.isPrimary);
-        if (verb == null) {
-            return [];
-        }
-
         var statCat = StatCategoryDefOf.Weapon_Ranged;
         var baseValueLabel = "StatsReport_BaseValue".Translate();
         var finalValueLabel = "StatsReport_FinalValue".Translate();

@@ -13,7 +13,7 @@ public class Settings : ModSettings {
     public float RareRarityWeight = DefaultRareRarityWeight;
     public float LegendaryRarityWeight = DefaultLegendaryRarityWeight;
 
-    public static Settings Current => LoadedModManager.GetMod<ConfigWindow>().GetSettings<Settings>();
+    public static Settings Current { get; internal set; } = null!;
 
     public float GetRarityWeight(Rarity rarity) => rarity switch {
         Rarity.Standard => StandardRarityWeight,

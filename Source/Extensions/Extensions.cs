@@ -57,6 +57,14 @@ internal static class Extensions {
         }
     }
 
+    extension(Thing thing) {
+        internal Pawn? OwnerPawn => thing.ParentHolder switch {
+            Pawn_EquipmentTracker equipment => equipment.pawn,
+            Pawn_InventoryTracker inventory => inventory.pawn,
+            _ => null
+        };
+    }
+
     extension(List<string> candidateTags) {
         internal bool HasAnyTag(List<string> targetTags) {
             var targets = CollectionsMarshal.AsSpan(targetTags);

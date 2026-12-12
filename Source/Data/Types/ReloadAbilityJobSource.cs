@@ -3,12 +3,14 @@ using Verse.AI;
 namespace CWF;
 
 public class ReloadAbilityJobSource : IExposable, ILoadReferenceable {
+    private static JobDef ReloadAbilityJob => field ??= DefDatabase<JobDef>.GetNamed("CWF_ReloadAbility");
+
     private int _loadId = -1;
 
     public AbilityDef AbilityDef = null!;
 
     internal static Job Create(ReloadableAbility reloadable, List<Thing> resources, bool playerForced) {
-        var job = JobMaker.MakeJob(DefDatabase<JobDef>.GetNamed("CWF_ReloadAbility"), reloadable.ReloadableThing);
+        var job = JobMaker.MakeJob(ReloadAbilityJob, reloadable.ReloadableThing);
         job.targetQueueB = [.. resources.Select(thing => new LocalTargetInfo(thing))];
         job.count = Math.Min(resources.Sum(thing => thing.stackCount),
             reloadable.MaxAmmoNeeded(allowForcedReload: true));

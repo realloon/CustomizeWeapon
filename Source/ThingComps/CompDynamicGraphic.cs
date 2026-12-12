@@ -29,9 +29,7 @@ public class CompDynamicGraphic : ThingComp {
 
     private readonly record struct Quad(Texture2D Texture, Color Tint, int X, int Y, int Width, int Height);
 
-    private readonly record struct TextureLayer(Texture2D Texture, Placement Placement, Color Tint);
-
-    private readonly record struct Placement(Vector2 Offset, float Scale, int Width, int Height);
+    private readonly record struct TextureLayer(Texture2D Texture, Vector2 Offset, float Scale, Color Tint);
 
     private readonly record struct Canvas(int Width, int Height, float ShiftX, float ShiftY) {
         internal float BottomUpShiftY(int fallbackHeight) => Height - fallbackHeight - ShiftY;
@@ -345,8 +343,7 @@ public class CompDynamicGraphic : ThingComp {
                                 moduleDef.TraitModule().disableDyeing;
             var layerTint = disableDyeing ? Color.white : dyeColor;
 
-            layers.Add(new TextureLayer(moduleTexture,
-                new Placement(finalOffset, finalScale, moduleTexture.width, moduleTexture.height), layerTint));
+            layers.Add(new TextureLayer(moduleTexture, finalOffset, finalScale, layerTint));
         }
 
         return [.. layers];
@@ -359,10 +356,10 @@ public class CompDynamicGraphic : ThingComp {
         float maxY = fallbackHeight;
 
         foreach (var layer in layers) {
-            var scaledWidth = layer.Placement.Width * layer.Placement.Scale;
-            var scaledHeight = layer.Placement.Height * layer.Placement.Scale;
-            var x = layer.Placement.Offset.x;
-            var y = fallbackHeight - scaledHeight - layer.Placement.Offset.y;
+            var scaledWidth = layer.Texture.width * layer.Scale;
+            var scaledHeight = layer.Texture.height * layer.Scale;
+            var x = layer.Offset.x;
+            var y = fallbackHeight - scaledHeight - layer.Offset.y;
 
             if (x < minX) minX = x;
             if (y < minY) minY = y;
@@ -375,10 +372,10 @@ public class CompDynamicGraphic : ThingComp {
 
     private static (int X, int Y, int Width, int Height) PlaceLayer(TextureLayer layer, Canvas canvas,
         float bottomUpShiftY, float bakeScale) => (
-        Mathf.RoundToInt((layer.Placement.Offset.x + canvas.ShiftX) * bakeScale),
-        Mathf.RoundToInt((layer.Placement.Offset.y + bottomUpShiftY) * bakeScale),
-        Mathf.Max(1, Mathf.RoundToInt(layer.Placement.Width * layer.Placement.Scale * bakeScale)),
-        Mathf.Max(1, Mathf.RoundToInt(layer.Placement.Height * layer.Placement.Scale * bakeScale))
+        Mathf.RoundToInt((layer.Offset.x + canvas.ShiftX) * bakeScale),
+        Mathf.RoundToInt((layer.Offset.y + bottomUpShiftY) * bakeScale),
+        Mathf.Max(1, Mathf.RoundToInt(layer.Texture.width * layer.Scale * bakeScale)),
+        Mathf.Max(1, Mathf.RoundToInt(layer.Texture.height * layer.Scale * bakeScale))
     );
 
     private static GraphicData CreateAdjustedGraphicData(GraphicData originalGraphicData,
@@ -404,18 +401,10 @@ public class CompDynamicGraphic : ThingComp {
             return _bakeTarget;
         }
 
-        ReleaseBakeTarget();
-
+        _bakeTarget?.Release();
         _bakeTarget = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32);
         _bakeTarget.Create();
         return _bakeTarget;
-    }
-
-    private static void ReleaseBakeTarget() {
-        if (_bakeTarget == null) return;
-
-        _bakeTarget.Release();
-        _bakeTarget = null;
     }
 
     private static Texture2D CreateBakedTexture(int width, int height, string name) =>
@@ -432,17 +421,13 @@ public class CompDynamicGraphic : ThingComp {
         var currentGame = Current.Game;
         if (ReferenceEquals(_cachedGame, currentGame)) return;
 
-        ClearBakedCompositeCache();
-        _cachedGame = currentGame;
-    }
-
-    private static void ClearBakedCompositeCache() {
         foreach (var entry in BakedCompositeCache.Values) {
             entry.RefCount = 0;
             entry.Dispose();
         }
 
         BakedCompositeCache.Clear();
+        _cachedGame = currentGame;
     }
 
     private void ReleaseCachedEntry() {
@@ -556,17 +541,25 @@ public class CompDynamicGraphic : ThingComp {
     }
 
     private static void ApplyCompositeOutline(Texture2D texture, float bakeScale) {
-        var width = texture.width;
-        var height = texture.height;
         var pixels = texture.GetPixels32();
+        ApplyOutline(pixels, texture.width, texture.height, OutlineWidth * bakeScale, compositeOverOriginal: true);
+        texture.SetPixels32(pixels);
+        texture.Apply(true, true);
+    }
 
-        if (!TryMeasureOpaqueBounds(pixels, width, height, clearTransparent: true, out var opaqueBounds)) {
-            texture.SetPixels32(pixels);
-            texture.Apply(true, true);
-            return;
+    private static Texture2D? BuildModuleOutline(Texture2D source) {
+        var pixels = ReadPixels(source);
+        return ApplyOutline(pixels, source.width, source.height, OutlineWidth, compositeOverOriginal: false)
+            ? CreateTexture(source, pixels, "_slotOutline")
+            : null;
+    }
+
+    private static bool ApplyOutline(Color32[] pixels, int width, int height, float outlineWidth,
+        bool compositeOverOriginal) {
+        if (!TryMeasureOpaqueBounds(pixels, width, height, out var opaqueBounds)) {
+            return false;
         }
 
-        var outlineWidth = OutlineWidth * bakeScale;
         var maxRadius = outlineWidth + 0.5f;
         var innerRadius = Mathf.Max(0f, outlineWidth - 0.5f);
         var maxDistSq = maxRadius * maxRadius;
@@ -591,11 +584,23 @@ public class CompDynamicGraphic : ThingComp {
                 var roiRow = ry * roiWidth;
                 for (var rx = 0; rx < roiWidth; rx++) {
                     var idx = imgRow + rx;
-                    var pixel = pixels[idx];
-                    if (pixel.a == 255) continue;
-
                     var distSq = squaredDistance[roiRow + rx];
-                    if (distSq >= maxDistSq) continue;
+
+                    if (!compositeOverOriginal) {
+                        if (distSq >= maxDistSq) {
+                            pixels[idx] = default;
+                        } else if (distSq <= innerDistSq) {
+                            pixels[idx] = new Color32(0, 0, 0, 255);
+                        } else {
+                            var outlineAlpha = Mathf.Clamp01(maxRadius - Mathf.Sqrt(distSq));
+                            pixels[idx] = new Color32(0, 0, 0, (byte)Mathf.Clamp(outlineAlpha * 255f, 0f, 255f));
+                        }
+
+                        continue;
+                    }
+
+                    var pixel = pixels[idx];
+                    if (pixel.a == 255 || distSq >= maxDistSq) continue;
 
                     if (pixel.a == 0 && distSq <= innerDistSq) {
                         pixels[idx] = new Color32(0, 0, 0, 255);
@@ -603,8 +608,8 @@ public class CompDynamicGraphic : ThingComp {
                     }
 
                     var a = pixel.a / 255f;
-                    var outlineAlpha = Mathf.Clamp01(maxRadius - Mathf.Sqrt(distSq));
-                    var finalAlpha = a + outlineAlpha * (1f - a);
+                    var outlineAlphaComposite = Mathf.Clamp01(maxRadius - Mathf.Sqrt(distSq));
+                    var finalAlpha = a + outlineAlphaComposite * (1f - a);
                     if (finalAlpha <= 0f) {
                         pixels[idx] = default;
                         continue;
@@ -620,70 +625,13 @@ public class CompDynamicGraphic : ThingComp {
                 }
             }
 
-            texture.SetPixels32(pixels);
-            texture.Apply(true, true);
+            return true;
         } finally {
             ArrayPool<float>.Shared.Return(squaredDistanceBuffer);
         }
     }
 
-    private static Texture2D? BuildModuleOutline(Texture2D source) {
-        var width = source.width;
-        var height = source.height;
-        var pixels = ReadPixels(source);
-
-        if (!TryMeasureOpaqueBounds(pixels, width, height, clearTransparent: true, out var opaqueBounds)) {
-            return null;
-        }
-
-        const float maxRadius = OutlineWidth + 0.5f;
-        const float innerRadius = OutlineWidth - 0.5f;
-        const float maxDistSq = maxRadius * maxRadius;
-        const float innerDistSq = innerRadius * innerRadius;
-        var margin = Mathf.CeilToInt(maxRadius);
-
-        var roiX0 = Mathf.Max(0, opaqueBounds.MinX - margin);
-        var roiY0 = Mathf.Max(0, opaqueBounds.MinY - margin);
-        var roiX1 = Mathf.Min(width - 1, opaqueBounds.MaxX + margin);
-        var roiY1 = Mathf.Min(height - 1, opaqueBounds.MaxY + margin);
-        var roiWidth = roiX1 - roiX0 + 1;
-        var roiHeight = roiY1 - roiY0 + 1;
-        var roiCount = roiWidth * roiHeight;
-        var squaredDistanceBuffer = ArrayPool<float>.Shared.Rent(roiCount);
-
-        try {
-            var squaredDistance = squaredDistanceBuffer.AsSpan(0, roiCount);
-            ComputeSquaredDistanceInRoi(pixels, width, roiX0, roiY0, roiWidth, roiHeight, squaredDistance);
-
-            for (var ry = 0; ry < roiHeight; ry++) {
-                var imgRow = (roiY0 + ry) * width + roiX0;
-                var roiRow = ry * roiWidth;
-                for (var rx = 0; rx < roiWidth; rx++) {
-                    var idx = imgRow + rx;
-                    var distSq = squaredDistance[roiRow + rx];
-                    if (distSq >= maxDistSq) {
-                        pixels[idx] = default;
-                        continue;
-                    }
-
-                    if (distSq <= innerDistSq) {
-                        pixels[idx] = new Color32(0, 0, 0, 255);
-                        continue;
-                    }
-
-                    var outlineAlpha = Mathf.Clamp01(maxRadius - Mathf.Sqrt(distSq));
-                    pixels[idx] = new Color32(0, 0, 0, (byte)Mathf.Clamp(outlineAlpha * 255f, 0f, 255f));
-                }
-            }
-
-            return CreateTexture(source, pixels, "_slotOutline");
-        } finally {
-            ArrayPool<float>.Shared.Return(squaredDistanceBuffer);
-        }
-    }
-
-    private static bool TryMeasureOpaqueBounds(Color32[] pixels, int width, int height, bool clearTransparent,
-        out PixelBounds bounds) {
+    private static bool TryMeasureOpaqueBounds(Color32[] pixels, int width, int height, out PixelBounds bounds) {
         var minX = width;
         var minY = height;
         var maxX = -1;
@@ -694,7 +642,7 @@ public class CompDynamicGraphic : ThingComp {
             for (var x = 0; x < width; x++) {
                 var idx = rowStart + x;
                 if (pixels[idx].a == 0) {
-                    if (clearTransparent) pixels[idx] = default;
+                    pixels[idx] = default;
                     continue;
                 }
 
